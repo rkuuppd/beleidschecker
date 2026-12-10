@@ -35,6 +35,15 @@ main{max-width:1000px}.uitleg{color:#55655a;margin:0 0 8px;max-width:75ch}
 .zoom>summary{cursor:pointer;font:700 15px var(--fu);padding:10px 16px;border-radius:999px;display:inline-block;background:linear-gradient(135deg,#0f6b46,#178a6c);color:#fff;list-style:none}.zoom>summary::-webkit-details-marker{display:none}
 .lw{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 16px;color:#11241a}.begr{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;margin:8px 0;font-size:14px}.begr dt{font-weight:700}.begr dd{margin:0;color:#55655a}
 .meer>summary{cursor:pointer;font:600 14px var(--fu);color:#0f6b46;margin:6px 0}
+.dlab{display:inline-block;font:800 11px var(--fu);letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:3px 10px;margin-bottom:4px}
+.dlab.pol{background:linear-gradient(135deg,#0f6b46,#178a6c);color:#fff}.dlab.med{background:linear-gradient(135deg,#1d4e89,#2f74c0);color:#fff}
+.tellers div.pol{border-top:4px solid #0f6b46}.tellers div.med{border-top:4px solid #2f74c0}
+.kort2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.kp{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 16px;box-shadow:var(--shadow)}.kp.pol{border-top:5px solid #0f6b46}.kp.med{border-top:5px solid #2f74c0}.kp b{display:block;font-family:var(--fd);font-size:17px}.kp ul{padding-left:18px;margin:6px 0}
+.deel{margin:34px 0;padding:0 0 10px;border-radius:20px}.deel.pol{background:linear-gradient(180deg,#e8f4ec,transparent 300px)}.deel.med{background:linear-gradient(180deg,#e6eef9,transparent 300px)}
+.deelkop{padding:16px 18px;border-radius:18px 18px 0 0}.deelkop h2{margin:4px 0}.deelkop p{margin:4px 0;color:#3d4d44;max-width:75ch}.deel.pol .deelkop{border-left:8px solid #0f6b46}.deel.med .deelkop{border-left:8px solid #2f74c0}
+.deel>*:not(.deelkop){margin-left:10px;margin-right:10px}.deel.med .analyse{background:linear-gradient(135deg,#f3f7fd,#e6eef9);border-color:#9fbbe0}.deel.med .koppel{border-left:4px solid #2f74c0}
+@media(max-width:700px){.kort2{grid-template-columns:1fr}}
+@media (prefers-color-scheme:dark){.kp{background:#16231b}.deel.pol{background:linear-gradient(180deg,#14261b,transparent 300px)}.deel.med{background:linear-gradient(180deg,#141e2c,transparent 300px)}.deelkop p{color:#c9d6cd}.deel.med .analyse{background:#16202e;border-color:#2b4566}}
 .chip.s{background:linear-gradient(135deg,#fff4cc,#f8e39a);color:#4a3b00}
 .ond{border-left:6px solid #1d6b4a;padding-left:12px;margin-top:30px}
 .knop{display:inline-block;margin:4px 6px 4px 0;background:linear-gradient(135deg,#0f6b46,#178a6c);color:#fff!important;font-weight:700;font-size:14px;padding:8px 16px;border-radius:999px;text-decoration:none}

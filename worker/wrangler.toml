@@ -1,0 +1,9 @@
+# Cloudflare-worker voor feedback en de weekmail. Wordt automatisch uitgerold door .github/workflows/worker.yml
+# zodra worker/ op main verandert. Geheimen (GH_TOKEN, BREVO_KEY, ADMIN) en variabelen staan in Cloudflare zelf.
+name = "beleidschecker-feedback"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+keep_vars = true   # laat de variabelen uit het Cloudflare-dashboard staan
+
+[triggers]
+crons = ["0 15 * * FRI", "0 2 * * *"]   # vrijdag weekmail; elke nacht abonnees tellen

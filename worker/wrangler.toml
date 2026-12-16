@@ -6,4 +6,4 @@ compatibility_date = "2026-12-01"
 keep_vars = true   # laat de variabelen uit het Cloudflare-dashboard staan
 
 [triggers]
-crons = ["0 15 * * FRI", "0 2 * * *"]   # vrijdag weekmail; elke nacht abonnees tellen
+crons = ["0 6 * * *", "0 2 * * *"]   # elke ochtend 7:00 NL weekmail voor wie die dag koos; elke nacht abonnees tellen

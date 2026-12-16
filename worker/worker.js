@@ -1,7 +1,7 @@
 // Cloudflare Worker voor beleidschecker.nl
 //  1. POST /               feedback -> issue in PRIVE GitHub-repo (zoals sinds 11 nov)
 //  2. POST /inschrijven    inschrijven op de weekmail: onderwerpen, beleidsdoelen en/of regelingen (Brevo, met bevestigingsmail = double opt-in)
-//  3. cron vrijdag 15:00 UTC: weekmail, per abonnee een eigen mail met alleen zijn/haar regelingen, doelen en onderwerpen
+//  3. cron elke dag 06:00 UTC: weekmail voor wie die dag koos (Brevo-veld DAG, standaard vr), terugblik op de 7 dagen ervoor, per abonnee een eigen mail met alleen zijn/haar regelingen, doelen en onderwerpen
 //     cron dagelijks 02:00 UTC: telt abonnees per regeling/doel/onderwerp (alleen aantallen, geen adressen) in een issue in de
 //     feedback-repo, zodat de dagronde alleen voor gevolgde regelingen een geschreven duiding maakt (spaart tokens)
 //  4. GET /mail-instellen?sleutel=ADMIN  eenmalig: maakt in Brevo de velden, de lijst en de bevestigingsmail aan en toont de id's
@@ -52,14 +52,14 @@ export default {
       if (pad === '/mail-telling') return tekst(await telling(env));
       if (pad === '/mail-bevestiging') return tekst('bevestigingsmail bijgewerkt: ' + await bevestigZetten(env));
       const voork = { ONDERWERPEN: u.searchParams.get('onderwerpen') || '', DOELEN: u.searchParams.get('doelen') || '', REGELINGEN: u.searchParams.get('regelingen') || '' };
-      return tekst(await weekmail(env, voork));
+      return tekst(await weekmail(env, voork, DAGEN.includes(u.searchParams.get('dag')) ? u.searchParams.get('dag') : null));
     }
     if (req.method !== 'POST' || !ORIGINS.includes(o)) return new Response('nee', { status: 403, headers: cors });
     let p; try { p = await req.json(); } catch { return new Response('ongeldig', { status: 400, headers: cors }); }
     if (pad === '/inschrijven') return inschrijven(p, env, cors);
     return feedback(p, env, cors);
   },
-  async scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron.includes('FRI') ? weekmail(env, null) : telling(env)); }
+  async scheduled(ev, env, ctx) { ctx.waitUntil(ev.cron.startsWith('0 6') ? weekmail(env, null) : telling(env)); }
 };
 
 async function inschrijven(p, env, cors) {
@@ -68,8 +68,8 @@ async function inschrijven(p, env, cors) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return Response.json({ fout: 'Vul een geldig e-mailadres in.' }, { status: 400, headers: cors });
   const schoon = (a, rx, n) => (Array.isArray(a) ? a : []).map(String).filter(x => rx.test(x)).slice(0, n).join(',');
   const attributes = { ONDERWERPEN: schoon(p.onderwerpen, /^[a-z]{2,15}$/, 7).split(',').filter(x => OND[x]).join(','),
-    DOELEN: schoon(p.doelen, /^[a-z0-9:_-]{2,80}$/, 30), REGELINGEN: schoon(p.regelingen, /^i:[a-z0-9-]{2,80}$/, 40), THEMAS: schoon(p.themas, /^[a-z0-9-]{2,60}(\/[a-z0-9-]{2,60}){0,3}$/, 25), ALGEMEEN: p.algemeen === false || p.algemeen === 'nee' ? 'nee' : 'ja' };
-  for (const v of ['THEMAS', 'ALGEMEEN']) await brevo(env, '/contacts/attributes/normal/' + v, { type: 'text' }); // bestaat het veld al, dan geeft Brevo een fout die we negeren
+    DOELEN: schoon(p.doelen, /^[a-z0-9:_-]{2,80}$/, 30), REGELINGEN: schoon(p.regelingen, /^i:[a-z0-9-]{2,80}$/, 40), THEMAS: schoon(p.themas, /^[a-z0-9-]{2,60}(\/[a-z0-9-]{2,60}){0,3}$/, 25), ALGEMEEN: p.algemeen === false || p.algemeen === 'nee' ? 'nee' : 'ja', DAG: DAGEN.includes(p.dag) ? p.dag : 'vr' };
+  for (const v of ['THEMAS', 'ALGEMEEN', 'DAG']) await brevo(env, '/contacts/attributes/normal/' + v, { type: 'text' }); // bestaat het veld al, dan geeft Brevo een fout die we negeren
   if (!bevestigBijgewerkt) { try { await bevestigZetten(env); } catch {} }
   const r = await brevo(env, '/contacts/doubleOptinConfirmation', {
     email, attributes, includeListIds: [+env.BREVO_LIST], templateId: +env.BREVO_DOI, redirectionUrl: SITE + '/bevestigd/' });
@@ -133,7 +133,7 @@ async function bevestigZetten(env) { // houdt de Brevo-bevestigingsmail gelijk a
 
 async function instellen(env) {
   const uit = [];
-  for (const a of ['ONDERWERPEN', 'DOELEN', 'REGELINGEN', 'THEMAS', 'ALGEMEEN']) { const r = await brevo(env, `/contacts/attributes/normal/${a}`, { type: 'text' }); uit.push(`veld ${a}: ${r.status}`); }
+  for (const a of ['ONDERWERPEN', 'DOELEN', 'REGELINGEN', 'THEMAS', 'ALGEMEEN', 'DAG']) { const r = await brevo(env, `/contacts/attributes/normal/${a}`, { type: 'text' }); uit.push(`veld ${a}: ${r.status}`); }
   const f = await (await brevo(env, '/contacts/folders', { name: 'Beleidschecker' })).json();
   const l = await (await brevo(env, '/contacts/lists', { name: 'Weekanalyse', folderId: f.id })).json();
   const html = bevestigHtml(), _oud = `<div style="font:15px/1.5 Arial,sans-serif;max-width:560px"><h2 style="color:${G}">Bevestig je inschrijving</h2><p>Je hebt je op beleidschecker.nl ingeschreven voor de wekelijkse weekanalyse energie- en klimaatbeleid. Klik op de knop om dat te bevestigen. Deed je dit niet? Dan hoef je niets te doen.</p><p><a href="{{ doubleoptin }}" style="background:${G};color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-bottom:3px solid ${GEEL}">Ja, stuur mij de weekanalyse</a></p><p style="color:#666;font-size:12px">We bewaren alleen je e-mailadres en je gekozen onderwerpen, doelen en regelingen, bij Brevo (EU). Uitschrijven kan onderaan elke mail.</p></div>`;
@@ -165,21 +165,54 @@ async function telling(env) { // alleen aantallen naar de (prive) feedback-repo,
   return `telling ${r.status}: ${ab.length} abonnees, ${Object.keys(tel.regelingen).length} regelingen, ${Object.keys(tel.doelen).length} doelen`;
 }
 
-async function weekmail(env, test) { // test = voorkeuren voor de testmail, null = echte verzending
+const DAGEN = ['zo', 'ma', 'di', 'wo', 'do', 'vr', 'za'];
+const iso = t => t.toISOString().slice(0, 10);
+// Mail kijkt altijd 7 dagen terug vanaf de bezorgdag: de 7 volle dagen tot en met gisteren, samengesteld uit de (hoogstens twee) weken die erin vallen.
+function venster(d, vandaag) {
+  const eind = new Date(vandaag); eind.setUTCDate(eind.getUTCDate() - 1); const start = new Date(vandaag); start.setUTCDate(start.getUTCDate() - 7);
+  const van = iso(start), tot = iso(eind), binnen = x => !!x && x.slice(0, 10) >= van && x.slice(0, 10) <= tot;
+  const ws = [...new Set([isoWeek(start), isoWeek(eind)])].filter(k => d.weken[k]), L = d.weken[ws[ws.length - 1]] || {};
+  if (!ws.length) return null;
+  const uniek = (a, k) => { const z = new Set(); return a.filter(x => { const v = x[k] || x.titel; if (z.has(v)) return false; z.add(v); return true; }); };
+  const som = pd => Object.entries(pd || {}).filter(([k]) => binnen(k)).reduce((t, [, v]) => t + v, 0);
+  const wk = { ...L, periode: { van, tot }, nieuws: uniek(ws.flatMap(k => d.weken[k].nieuws || []).filter(x => binnen(x.datum)), 'url'), items: uniek(ws.flatMap(k => d.weken[k].items || []).filter(x => binnen(x.dag)), 'url'),
+    knelpunten: uniek(ws.flatMap(k => d.weken[k].knelpunten || []), 'u') };
+  for (const sl of ['regelingen', 'doelen']) {
+    wk[sl] = {};
+    for (const id of new Set(ws.flatMap(k => Object.keys(d.weken[k][sl] || {})))) {
+      const xs = ws.map(k => (d.weken[k][sl] || {})[id]).filter(Boolean), last = (L[sl] || {})[id] || xs[xs.length - 1];
+      const heeftPD = xs.every(x => x.perDag && Object.keys(x.perDag).length || !x.media);
+      wk[sl][id] = { ...last, media: heeftPD ? xs.reduce((t, x) => t + som(x.perDag), 0) : (last.media || 0), berichten: uniek(xs.flatMap(x => x.berichten || []).filter(b => binnen(b.datum)), 'url'), perDag: Object.assign({}, ...xs.map(x => x.perDag || {})) };
+    }
+  }
+  const db = { ...(L.dashboard || {}) }, pd = Object.assign({}, ...ws.map(k => (d.weken[k].dashboard || {}).perDag || {}));
+  db.perDag = Object.fromEntries(Object.entries(pd).filter(([k]) => binnen(k)));
+  db.telling = { energie: som(pd) };
+  const tpd = {}; for (const k of ws) for (const [t, x] of Object.entries((d.weken[k].dashboard || {}).themaPerDag || {})) tpd[t] = Object.assign(tpd[t] || {}, x);
+  if (Object.keys(tpd).length) db.thema = (db.thema || []).map(t => ({ ...t, berichten: som(tpd[t.thema]) })).filter(t => t.berichten).sort((x, y) => y.berichten - x.berichten);
+  wk.dashboard = db;
+  return { w: isoWeek(eind), wk };
+}
+
+async function weekmail(env, test, dagNu) { // test = voorkeuren voor de testmail, null = echte verzending; dagNu = 'ma'..'zo' (standaard vandaag)
   const d = await (await fetch(SITE + '/week/data.json', { cf: { cacheTtl: 0 } })).json();
-  const w = Object.keys(d.weken).sort().filter(k => k <= isoWeek(new Date())).pop(), wk = d.weken[w];
-  if (!wk || (!wk.items.length && !wk.nieuws.length)) return 'geen inhoud, niets verstuurd';
-  const ontv = test ? [{ email: lijst(env.TEST_TO)[0], attributes: test }] : await abonnees(env);
+  const nu = new Date(), dag = dagNu || DAGEN[nu.getUTCDay()], v = venster(d, new Date(Date.UTC(nu.getUTCFullYear(), nu.getUTCMonth(), nu.getUTCDate())));
+  if (!v || (!v.wk.items.length && !v.wk.nieuws.length)) return 'geen inhoud, niets verstuurd';
+  const { w, wk } = v;
+  const ontv = test ? [{ email: lijst(env.TEST_TO)[0], attributes: test }] : (await abonnees(env)).filter(c => (DAGEN.includes(c.attributes?.DAG) ? c.attributes.DAG : 'vr') === dag);
+  if (!ontv.length) return `geen abonnees voor ${dag}`;
   const versies = [];
   for (const c of ontv) versies.push({ to: [{ email: c.email }], htmlContent: mailHtml(w, wk, d.namen || {}, c.attributes || {}, test ? '#' : `${WORKER}/uitschrijven?e=${encodeURIComponent(c.email)}&t=${await hmac(env, c.email)}`, d) });
   let ok = 0, fout = '';
   for (let i = 0; i < versies.length; i += 50) {
-    const r = await brevo(env, '/smtp/email', { sender: { name: 'Beleidschecker', email: env.MAIL_FROM }, subject: `Weekanalyse energie- en klimaatbeleid, week ${weeknr(w)}${test ? ' (test)' : ''}`,
+    const r = await brevo(env, '/smtp/email', { sender: { name: 'Beleidschecker', email: env.MAIL_FROM }, subject: `Weekanalyse energie- en klimaatbeleid, ${periodeTekst(wk.periode)}${test ? ' (test)' : ''}`,
       htmlContent: '<p>Weekanalyse</p>', tags: ['weekmail'], messageVersions: versies.slice(i, i + 50) });
     if (r.ok) ok += Math.min(50, versies.length - i); else fout = r.status + ' ' + (await r.text()).slice(0, 200);
   }
-  return `${ok} van ${versies.length} mails verstuurd (week ${w})${fout ? ', fout: ' + fout : ''}`;
+  return `${ok} van ${versies.length} mails verstuurd (${dag}, ${wk.periode.van} t/m ${wk.periode.tot})${fout ? ', fout: ' + fout : ''}`;
 }
+const MND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
+const periodeTekst = p => { if (!p) return ''; const [, m1, d1] = p.van.split('-').map(Number), [, m2, d2] = p.tot.split('-').map(Number); return m1 === m2 ? `${d1} t/m ${d2} ${MND[m2 - 1]}` : `${d1} ${MND[m1 - 1]} t/m ${d2} ${MND[m2 - 1]}`; };
 
 function isoWeek(dt) {
   const t = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), dt.getUTCDate()));
@@ -373,7 +406,7 @@ function mailHtml(w, wk, namen, a, uitlink, alle) {
     return `<p style="margin:18px 0 4px;font:bold 17px Georgia,serif;color:${G}">Ontwikkeling over de tijd</p><p style="margin:0 0 8px;font-size:14px;color:#555;line-height:1.5">Hoeveel mediaberichten er per week verschenen over elk onderwerp dat je volgt. De staafjes lopen van links (oudste week) naar rechts (deze week, donkerblauw). We meten sinds week ${String(WL[0] || '').slice(-2)}; met elke week komt er een staafje bij.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px"><tr style="font:bold 11px Arial;letter-spacing:.06em;color:#5b6b62"><td style="padding:0 8px 4px 0;border-bottom:2px solid #dfe5e0">WAT JE VOLGT</td><td style="padding:0 8px 4px;border-bottom:2px solid #dfe5e0;width:110px">PER WEEK<br><span style="font-weight:normal;letter-spacing:0">${WL.map(k => 'w' + String(k).slice(-2)).join(' · ')}</span></td><td style="padding:0 0 4px;border-bottom:2px solid #dfe5e0;width:70px;text-align:right">DEZE WEEK</td><td style="padding:0 0 4px 8px;border-bottom:2px solid #dfe5e0;width:90px;text-align:right">PER WERKDAG<br><span style="font-weight:normal;letter-spacing:0">vs vorige week</span></td></tr>${r.map(x => `<tr><td style="padding:5px 8px 5px 0;border-bottom:1px solid #eee">${esc(x.naam)}</td><td style="padding:5px 8px;border-bottom:1px solid #eee;width:90px">${spark(x.tr.slice(s0))}<span style="font-size:12px;color:#777">${x.tr.slice(s0).join(' → ')}</span></td><td style="padding:5px 0;border-bottom:1px solid #eee;width:60px;text-align:right"><b>${x.b}</b></td><td style="padding:5px 0 5px 8px;border-bottom:1px solid #eee;width:90px;text-align:right;font-size:13px;color:${x.ver > 0 ? '#1a7f37' : x.ver < 0 ? '#b3261e' : '#777'}">${x.ver == null ? '<span title="nog te weinig gemeten">–</span>' : (x.ver > 0 ? '+' : '') + x.ver + '%'}</td></tr>`).join('')}</table>${wat(z)}`; })();
   const algTegels = (() => { const db2 = wk.dashboard || {}, tel = db2.telling || {}, t0 = (db2.thema || [])[0], tt = (db2.thema || []).reduce((o, t) => { for (const [k, v] of Object.entries(t.toonTelling || {})) if (k !== 'berichten') o[k] = (o[k] || 0) + v; return o; }, {}), ts = Object.values(tt).reduce((a, b) => a + b, 0) || 1, pc = k => Math.round(100 * (tt[k] || 0) / ts);
     const pd = Object.entries(db2.perDag || {}).sort((a, b) => b[1] - a[1])[0];
-    return tegels([['ENERGIEBERICHTEN', aLink(wkU(), tel.energie ?? '–'), `uit ${tel.gescand ?? '?'} bekeken berichten${db2.mediaBronnen ? ` van ${db2.mediaBronnen} media` : ''}, in ${(db2.thema || []).length} onderwerpen`], ['GROOTSTE ONDERWERP', t0 ? aLink(thU(t0.thema), esc(t0.thema)) : '–', t0 ? `${t0.berichten} berichten in ${t0.media} media` : ''], ['TOON', aLink(wkU(), `${pc('crisis') + pc('kritiek') + pc('zorg')}% negatief`), `${pc('crisis')}% crisis, ${pc('kritiek')}% kritiek, ${pc('zorg')}% zorg, ${pc('kans')}% kansen`], ['DRUKSTE DAG', pd ? aLink(wkU(), dagLabel(pd[0])) : '–', pd ? `${pd[1]} berichten` : '']]); })();
+    return tegels([['ENERGIEBERICHTEN', aLink(wkU(), tel.energie ?? '–'), `${tel.gescand ? `uit ${tel.gescand} bekeken berichten` : 'over energie en klimaat'}${db2.mediaBronnen ? ` van ${db2.mediaBronnen} media` : ''}, in ${(db2.thema || []).length} onderwerpen`], ['GROOTSTE ONDERWERP', t0 ? aLink(thU(t0.thema), esc(t0.thema)) : '–', t0 ? `${t0.berichten} berichten in ${t0.media} media` : ''], ['TOON', aLink(wkU(), `${pc('crisis') + pc('kritiek') + pc('zorg')}% negatief`), `${pc('crisis')}% crisis, ${pc('kritiek')}% kritiek, ${pc('zorg')}% zorg, ${pc('kans')}% kansen`], ['DRUKSTE DAG', pd ? aLink(wkU(), dagLabel(pd[0])) : '–', pd ? `${pd[1]} berichten` : '']]); })();
   const algOntw = (() => { const reeks = WEKEN.flatMap(k => Object.entries((((alle.weken || {})[k] || {}).dashboard || {}).perDag || {})).filter(([k]) => { const d = new Date(k + 'T12:00:00Z').getUTCDay(); return d > 0 && d < 6; }).slice(-10); if (reeks.length < 2) return '';
     const wkv = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); }, gr = {}; for (const [d, v] of reeks) (gr[wkv(d)] = gr[wkv(d)] || []).push(v);
     const ws = Object.keys(gr).sort(), gem = a => Math.round(a.reduce((s, v) => s + v, 0) / a.length), z = [], mx = [...reeks].sort((p, q) => q[1] - p[1])[0], mn = [...reeks.slice(0, -1)].sort((p, q) => p[1] - q[1])[0];
@@ -420,7 +453,7 @@ function mailHtml(w, wk, namen, a, uitlink, alle) {
   if (kp.length) dl.push(kop('Hoe reageerde het nieuws op de politiek') + kp.map(k => `<p style="margin:0 0 4px"><span style="font-size:13px;color:#777">${esc(k.richting || '')}</span><br>${k.url ? `<a href="${esc(k.url)}" style="color:${G};font-weight:bold">${esc(k.wat)}</a>` : `<b>${esc(k.wat)}</b>`}</p><ul style="padding-left:18px;margin:0 0 4px">${(k.media || []).slice(0, 2).map(m => li(m.titel, m.url, esc(m.bron) + (m.invalshoek ? ' · invalshoek: ' + esc(m.invalshoek) : ''))).join('')}</ul>${k.nietInKoppen ? `<p style="margin:0 0 14px;color:#666;font-size:14px"><b>Niet in de koppen:</b> ${esc(k.nietInKoppen)}</p>` : ''}`).join('') + meer(wkU(), 'Meer koppelingen tussen nieuws en politiek'));
   const spAl = (db.spanningen || []).filter(x => gezien.has('u:s:' + x.titel)).length, sp = (db.spanningen || []).filter(x => raakt(x.goals, x.inst) && !gezien.has('u:s:' + x.titel));
   if (sp.length) dl.push(kop('Spanningen in het nieuws', 'botsende doelen') + `<ul style="padding-left:18px;margin:0">${sp.slice(0, 3).map(x => li(x.titel, (x.goals[0] ? `${SITE}/doel/${encodeURIComponent(x.goals[0])}/` : `${SITE}/#/weekanalyse?week=${w}`), esc(x.waarom))).join('')}</ul>${spAl ? `<p style="margin:4px 0 0;color:#666;font-size:14px;font-style:italic">Nog ${spAl} ${spAl === 1 ? 'spanning staat' : 'spanningen staan'} hierboven bij wat jij volgt.</p>` : ''}${meer(SITE + '/#/kaart', 'Alle spanningen op de kaart')}`);
-  const cijf = db.telling ? `<p style="margin:0 0 12px;font-size:15px;color:#444">We lazen deze week ${db.telling.gescand} nieuwsberichten, waarvan ${db.telling.energie} over energie en klimaat. In de politiek waren er ${aLink(wkU('&amp;deel=politiek'), wk.items.length + ' Kamerstukken, moties en besluiten', `color:${G};text-decoration:underline`)}.</p>` : '';
+  const cijf = db.telling ? `<p style="margin:0 0 12px;font-size:15px;color:#444">${db.telling.gescand ? `We lazen deze week ${db.telling.gescand} nieuwsberichten, waarvan ${db.telling.energie} over energie en klimaat.` : `In de afgelopen zeven dagen verschenen ${db.telling.energie} berichten over energie en klimaat.`} In de politiek waren er ${aLink(wkU('&amp;deel=politiek'), wk.items.length + ' Kamerstukken, moties en besluiten', `color:${G};text-decoration:underline`)}.</p>` : '';
   const kern = (wk.kernpunten || []).length ? `<ul style="padding-left:18px">${wk.kernpunten.slice(0, 3).map(k => `<li style="margin:0 0 6px">${esc(typeof k === 'string' ? k : k.tekst || k.titel)}</li>`).join('')}</ul>`
     : (wk.analyse ? `<p>${esc(String(wk.analyse).split('\n')[0])}</p>` : '');
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
@@ -441,7 +474,7 @@ function mailHtml(w, wk, namen, a, uitlink, alle) {
 </style></head><body style="margin:0;background:#f3f1ea"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" class="buiten" style="padding:16px">
 <table role="presentation" width="900" class="wrap" cellpadding="0" cellspacing="0" style="max-width:900px;width:100%;background:#fff;font:17px/1.55 Arial,sans-serif;color:#222">
 <tr><td style="padding:0;background:#0f6b46"><a href="${SITE}/#/weekanalyse?week=${w}"><img src="${SITE}/mail/banner.jpg" width="900" alt="Beleidschecker Weekanalyse" style="display:block;width:100%;height:auto;border:0"></a></td></tr>
-<tr><td class="kop" style="background:${G};padding:12px 24px;border-bottom:4px solid ${GEEL}"><span class="titel" style="color:#fff;font:bold 22px Georgia,serif">Week ${weeknr(w)}</span><span style="color:#d9e8de;font-size:17px"> &nbsp;·&nbsp; energie- en klimaatbeleid in media en politiek</span></td></tr>
+<tr><td class="kop" style="background:${G};padding:12px 24px;border-bottom:4px solid ${GEEL}"><span class="titel" style="color:#fff;font:bold 22px Georgia,serif">${wk.periode ? periodeTekst(wk.periode) : 'Week ' + weeknr(w)}</span><span style="color:#d9e8de;font-size:17px"> &nbsp;·&nbsp; energie- en klimaatbeleid in media en politiek</span></td></tr>
 <tr><td class="in" style="padding:20px 24px">
 ${chips}
 ${deelKop(1, 'Wat jij volgt', 'Eerst je onderwerpen, dan je regelingen. Elk bericht staat er maar één keer in.')}

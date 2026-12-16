@@ -162,6 +162,12 @@ function mailHtml(w, wk, namen, a, uitlink) {
   const sl = x => 'u:' + (x.url || x.titel || '');
   const ontdubbel = (lijstje, waar) => { const uit = [], al = new Set(); for (const x of lijstje) { const k = sl(x); if (gezien.has(k)) al.add(gezien.get(k)); else uit.push(x); } return [uit, [...al]]; };
   const anker = n => 'b-' + String(n).normalize('NFKD').replace(/[^\w]+/g, '-').toLowerCase().slice(0, 50);
+  // sectorsymbolen zoals op de site (mail/sec-*.png)
+  const SECRX = [['gebouwen', /^(Gebouwde omgeving|Warmte en gebouwen|Gebouwen)/i], ['elektriciteit', /^(Elektriciteit|Elektrificatie)/i], ['industrie', /^Industrie/i], ['mobiliteit', /^Mobiliteit/i], ['landbouw', /^(Landbouw|Glastuinbouw)/i], ['gas', /^(Gas|Moleculen|Duurzame moleculen|Waterstof)/i], ['klimaat', /^(Overkoepelend|Sectoroverstijgend|Overig|Kader)/i]];
+  const secNaam = n => (SECRX.find(([, r]) => r.test(n || '')) || ['klimaat'])[0];
+  const secPad = t => { const top = t.startsWith('sector/') ? t.split('/').slice(0, 2).join('/') : t.split('/')[0]; return secNaam(((namen.boom || {})[top] || {}).naam); };
+  const secDoel = g => { const o = (namen.doelOnderwerp || {})[g]; return OND[o] ? o : 'klimaat'; };
+  const SECN = {};
   const stat = [];
   const TYPN = { landelijk: 'landelijke media', regionaal: 'regionale media', vakmedia: 'vakmedia', opinie: 'opiniestukken' };
   const autoAnalyse = (naam, nMed, m, med, p, sp) => { // lijst van [kop, tekst, extraHtml]
@@ -193,7 +199,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
     const sectie = (t, kl, inh, ic) => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0 4px"><tr>${ic ? `<td style="padding-right:6px">${ico(ic, 18)}</td>` : ''}<td style="color:${kl};font:bold 12px Arial;letter-spacing:.08em">${t}</td></tr></table>${inh}`;
     const ul = (l, kl, f) => `<ul style="padding-left:16px;margin:0">${l.map(x => `<li style="margin:0 0 4px;font-size:16px">${x.url ? `<a href="${esc(x.url)}" style="color:${kl}">${esc(x.titel)}</a>` : esc(x.titel)} <span style="color:#888;font-size:14px">${f(x)}</span></li>`).join('')}</ul>`;
     const kort = t => { t = String(t || ''); return t.length > 140 ? t.slice(0, 137).replace(/\s\S*$/, '') + '…' : t; };
-    let h = `<a name="${anker(naam)}" id="${anker(naam)}"></a><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 0;border:1px solid #dfe5e0;border-top:4px solid ${G}"><tr><td style="padding:14px 16px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td width="44" style="vertical-align:top;padding-right:12px">${ico(soort === 'beleidsdoel' ? 'doel' : soort, 40)}</td><td style="vertical-align:top"><span style="color:#777;font:bold 11px Arial;letter-spacing:.1em">${soort.toUpperCase()}</span><br><span style="color:${G};font:bold 20px Georgia,serif">${esc(naam)}</span><br><span style="font-size:14px;color:#555"><span style="color:${BLAUW}">&#9632;</span> ${nMed} in de media &nbsp; <span style="color:${G}">&#9632;</span> ${nPol} in de politiek${sp1.length ? ` &nbsp; ${sp1.length} ${sp1.length === 1 ? 'spanning' : 'spanningen'}` : ''}</span>${balk}</td></tr></table>`;
+    let h = `<a name="${anker(naam)}" id="${anker(naam)}"></a><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 0;border:1px solid #dfe5e0;border-top:4px solid ${G}"><tr><td style="padding:14px 16px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td width="44" style="vertical-align:top;padding-right:12px">${soort === 'onderwerp' && SECN[naam] ? `<img src="${SITE}/mail/sec-${SECN[naam]}.png" width="40" height="40" alt="" style="display:block;border:0">` : ico(soort === 'beleidsdoel' ? 'doel' : soort, 40)}</td><td style="vertical-align:top"><span style="color:#777;font:bold 11px Arial;letter-spacing:.1em">${soort.toUpperCase()}</span><br><span style="color:${G};font:bold 20px Georgia,serif">${esc(naam)}</span><br><span style="font-size:14px;color:#555"><span style="color:${BLAUW}">&#9632;</span> ${nMed} in de media &nbsp; <span style="color:${G}">&#9632;</span> ${nPol} in de politiek${sp1.length ? ` &nbsp; ${sp1.length} ${sp1.length === 1 ? 'spanning' : 'spanningen'}` : ''}</span>${balk}</td></tr></table>`;
     const an = m.duiding ? duidHtml(m.duiding) : autoAnalyse(naam, nMed, m, med1, p1, sp1).map(([k, t, x]) => `<p style="margin:10px 0 2px;font:bold 17px Georgia,serif;color:${G}">${k}</p><p style="margin:0 0 4px;font-size:16px;line-height:1.6">${esc(t)}</p>${x || ''}`).join('');
     if (an) h += sectie(m.duiding ? 'MEDIA-ANALYSE' : 'MEDIA-ANALYSE IN CIJFERS', '#333', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#f6f8f3;border-left:4px solid ${GEEL};padding:4px 16px 12px">${an}</td></tr></table>`, 'week');
     const eerste = m.duiding ? (String(m.duiding).split('\n').map(x => x.trim()).find(x => x && !x.startsWith('## ')) || '').split(/(?<=[.!?])\s/)[0] : '';
@@ -208,18 +214,21 @@ function mailHtml(w, wk, namen, a, uitlink) {
 
   const SPAN = (wk.dashboard || {}).spanningen || [];
   for (const t of T) { // onderwerpen uit de kiesboom van de site (elk niveau)
+    SECN[namen.boom[t].naam] = secPad(t);
     const b = namen.boom[t], gs = new Set(b.doelen), raak = g => (g || []).some(x => gs.has(x));
     const p = wk.items.filter(x => raak(x.doelen)).slice(0, 8);
     const med = [...wk.nieuws.filter(x => raak(x.goals)), ...b.doelen.flatMap(g => ((wk.doelen || {})[g] || {}).berichten || [])].slice(0, 8);
     blok('onderwerp', b.naam, { duiding: (wk.duidingThema || {})[t] }, med, p, SPAN.filter(x => raak(x.goals)).slice(0, 3), (b.doelen[0] && (namen.doelOnderwerp || {})[b.doelen[0]] ? 'onderwerp=' + (namen.doelOnderwerp || {})[b.doelen[0]] : 'onderwerp=' + encodeURIComponent(t.split('/')[0])), 'Alles over ' + b.naam.toLowerCase() + ' op de site');
   }
   for (const o of O) {
+    SECN[OND[o]] = o;
     const p = wk.items.filter(x => (x.onderwerpen || []).includes(o)).slice(0, 8), med = wk.nieuws.filter(x => (x.onderwerpen || []).includes(o)).slice(0, 6);
     const sp = SPAN.filter(x => (x.goals || []).some(g => ((namen.doelOnderwerp || {})[g]) === o)).slice(0, 3);
     if (!p.length && !med.length && niets) { leeg.push(OND[o]); continue; }
     blok('onderwerp', OND[o], {}, med, p, sp, 'onderwerp=' + o, 'Alles over ' + OND[o].toLowerCase() + ' op de site');
   }
   for (const id of D) {
+    SECN[(namen.doelen || {})[id] || id] = secDoel(id);
     const m = (wk.doelen || {})[id] || {}, p = wk.items.filter(x => (x.doelen || []).includes(id)).slice(0, 6), n = (namen.doelen || {})[id] || id;
     const nw = wk.nieuws.filter(x => (x.goals || []).includes(id)), med = nw.length ? nw.slice(0, 5) : (m.berichten || []);
     blok('onderwerp', n, m, med, p, SPAN.filter(x => (x.goals || []).includes(id)).slice(0, 3), 'doel=' + encodeURIComponent(id), 'Alles over dit doel op de site');
@@ -229,7 +238,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
     blok('regeling', n, m, m.berichten || [], p, SPAN.filter(x => (x.inst || []).includes(id)).slice(0, 3), 'regeling=' + encodeURIComponent(id), 'Alles over ' + n + ' op de site');
   }
   const volg = [...T.map(t => ['onderwerp', namen.boom[t].naam]), ...O0.map(o => ['onderwerp', OND[o]]), ...D.map(id => ['onderwerp', (namen.doelen || {})[id] || id]), ...R.map(id => ['regeling', (namen.regelingen || {})[id] || id])];
-  const chips = volg.length ? `<p style="margin:0 0 4px;color:#555;font-size:15px">Jij volgt:</p><p style="margin:0 0 14px;line-height:2.1">${volg.map(([s, n]) => `<a href="#${anker(n)}" style="border:1px solid #cfd8d2;color:${G};border-radius:3px;padding:2px 8px;margin-right:4px;font-size:14px;text-decoration:none;display:inline-block;margin-bottom:4px">${esc(n)} &darr;</a>`).join(' ')}</p>`
+  const chips = volg.length ? `<p style="margin:0 0 4px;color:#555;font-size:15px">Jij volgt:</p><p style="margin:0 0 14px;line-height:2.1">${volg.map(([s, n]) => `<a href="#${anker(n)}" style="border:1px solid #cfd8d2;color:${G};border-radius:4px;padding:3px 8px 3px 4px;margin-right:4px;font-size:14px;text-decoration:none;display:inline-block;margin-bottom:6px"><img src="${SITE}/mail/${s === 'onderwerp' && SECN[n] ? 'sec-' + SECN[n] : 'ico-' + (s === 'beleidsdoel' ? 'doel' : s)}.png" width="20" height="20" alt="" style="vertical-align:middle;border:0;margin-right:5px">${esc(n)} &darr;</a>`).join(' ')}</p>`
     : `<p style="margin:0 0 14px;color:#555;font-size:15px">Je volgt nog niets specifieks, dus je krijgt alle onderwerpen. Kies regelingen, doelen of onderwerpen via de knop Mail op de site.</p>`;
   const algemeen = a.ALGEMEEN !== 'nee' || niets;
   const jouwKort = (() => { // persoonlijke samenvatting, samengesteld uit de (herbruikbare) analyses per onderwerp en regeling

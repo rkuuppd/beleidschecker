@@ -269,7 +269,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
     : (wk.analyse ? `<p>${esc(String(wk.analyse).split('\n')[0])}</p>` : '');
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
 <style>
-.wrap{max-width:680px!important}
+.wrap{max-width:900px!important}
 @media (max-width:620px){
  .buiten{padding:0!important}
  .wrap{width:100%!important}
@@ -283,7 +283,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
  .knop{display:block!important;text-align:center!important}
 }
 </style></head><body style="margin:0;background:#f3f1ea"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" class="buiten" style="padding:16px">
-<table role="presentation" width="680" class="wrap" cellpadding="0" cellspacing="0" style="max-width:680px;width:100%;background:#fff;font:15px/1.5 Arial,sans-serif;color:#222">
+<table role="presentation" width="900" class="wrap" cellpadding="0" cellspacing="0" style="max-width:900px;width:100%;background:#fff;font:15px/1.5 Arial,sans-serif;color:#222">
 <tr><td class="kop" style="background:${G};padding:18px 24px"><span style="color:${GEEL};font:bold 13px Arial;letter-spacing:.08em">BELEIDSCHECKER · WEEKANALYSE</span><br><span class="titel" style="color:#fff;font:bold 22px Georgia,serif">Week ${weeknr(w)}: energie- en klimaatbeleid</span></td></tr>
 <tr><td class="in" style="padding:20px 24px">
 ${chips}

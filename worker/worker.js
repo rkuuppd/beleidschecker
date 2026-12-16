@@ -210,7 +210,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
     const b = namen.boom[t], gs = new Set(b.doelen), raak = g => (g || []).some(x => gs.has(x));
     const p = wk.items.filter(x => raak(x.doelen)).slice(0, 8);
     const med = [...wk.nieuws.filter(x => raak(x.goals)), ...b.doelen.flatMap(g => ((wk.doelen || {})[g] || {}).berichten || [])].slice(0, 8);
-    blok('onderwerp', b.naam, { duiding: (wk.duidingThema || {})[t] }, med, p, SPAN.filter(x => raak(x.goals)).slice(0, 3), 'onderwerp=' + encodeURIComponent(t.split('/')[0]), 'Alles over ' + b.naam.toLowerCase() + ' op de site');
+    blok('onderwerp', b.naam, { duiding: (wk.duidingThema || {})[t] }, med, p, SPAN.filter(x => raak(x.goals)).slice(0, 3), (b.doelen[0] && (namen.doelOnderwerp || {})[b.doelen[0]] ? 'onderwerp=' + (namen.doelOnderwerp || {})[b.doelen[0]] : 'onderwerp=' + encodeURIComponent(t.split('/')[0])), 'Alles over ' + b.naam.toLowerCase() + ' op de site');
   }
   for (const o of O) {
     const p = wk.items.filter(x => (x.onderwerpen || []).includes(o)).slice(0, 8), med = wk.nieuws.filter(x => (x.onderwerpen || []).includes(o)).slice(0, 6);

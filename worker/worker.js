@@ -159,6 +159,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
   const gezien = new Map(); // sleutel -> naam van het blok waar het al staat
   const sl = x => 'u:' + (x.url || x.titel || '');
   const ontdubbel = (lijstje, waar) => { const uit = [], al = new Set(); for (const x of lijstje) { const k = sl(x); if (gezien.has(k)) al.add(gezien.get(k)); else uit.push(x); } return [uit, [...al]]; };
+  const anker = n => 'b-' + String(n).normalize('NFKD').replace(/[^\w]+/g, '-').toLowerCase().slice(0, 50);
   const blok = (soort, naam, m, med0, p0, sp0, q, verderTekst) => {
     const [med1, al1] = ontdubbel(med0, naam), [p1, al2] = ontdubbel(p0, naam), [sp1, al3] = ontdubbel(sp0.map(x => ({ ...x, url: 's:' + x.titel })), naam);
     const med = med1.slice(0, 3), p = p1.slice(0, 3), sp = sp1.slice(0, 1);
@@ -169,7 +170,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
     const sectie = (t, kl, inh) => `<p style="margin:12px 0 4px;color:${kl};font:bold 11px Arial;letter-spacing:.08em">${t}</p>${inh}`;
     const ul = (l, kl, f) => `<ul style="padding-left:16px;margin:0">${l.map(x => `<li style="margin:0 0 4px;font-size:14px">${x.url ? `<a href="${esc(x.url)}" style="color:${kl}">${esc(x.titel)}</a>` : esc(x.titel)} <span style="color:#888;font-size:12px">${f(x)}</span></li>`).join('')}</ul>`;
     const kort = t => { t = String(t || ''); return t.length > 140 ? t.slice(0, 137).replace(/\s\S*$/, '') + '…' : t; };
-    let h = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 0"><tr><td style="border-left:4px solid ${G};padding:2px 0 2px 12px"><span style="color:#777;font:bold 10px Arial;letter-spacing:.1em">${soort.toUpperCase()}</span><br><span style="color:${G};font:bold 17px Georgia,serif">${esc(naam)}</span><br><span style="font-size:12px;color:#555"><span style="color:${BLAUW}">&#9632;</span> ${nMed} in de media &nbsp; <span style="color:${G}">&#9632;</span> ${nPol} in de politiek${sp1.length ? ` &nbsp; ${sp1.length} ${sp1.length === 1 ? 'spanning' : 'spanningen'}` : ''}</span>${balk}</td></tr></table>`;
+    let h = `<a name="${anker(naam)}" id="${anker(naam)}"></a><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 0"><tr><td style="border-left:4px solid ${G};padding:2px 0 2px 12px"><span style="color:#777;font:bold 10px Arial;letter-spacing:.1em">${soort.toUpperCase()}</span><br><span style="color:${G};font:bold 17px Georgia,serif">${esc(naam)}</span><br><span style="font-size:12px;color:#555"><span style="color:${BLAUW}">&#9632;</span> ${nMed} in de media &nbsp; <span style="color:${G}">&#9632;</span> ${nPol} in de politiek${sp1.length ? ` &nbsp; ${sp1.length} ${sp1.length === 1 ? 'spanning' : 'spanningen'}` : ''}</span>${balk}</td></tr></table>`;
     if (m.duiding) h += `<p style="margin:10px 0 0;font-size:14px">${esc(m.duiding)}</p>`;
     if (med.length) h += sectie('MEDIA', BLAUW, ul(med, BLAUW, x => esc(x.bron)));
     if (p.length) h += sectie('POLITIEK', G, ul(p, G, x => esc(SOORT[x.soort] || x.soort)));
@@ -204,7 +205,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
   }
   const volg = [...R.map(id => ['regeling', (namen.regelingen || {})[id] || id]), ...D.map(id => ['beleidsdoel', (namen.doelen || {})[id] || id]),
     ...T.map(t => ['onderwerp', namen.boom[t].naam]), ...O0.map(o => ['onderwerp', OND[o]])];
-  const chips = volg.length ? `<p style="margin:0 0 4px;color:#555;font-size:13px">Jij volgt:</p><p style="margin:0 0 14px;line-height:2.1">${volg.map(([s, n]) => `<span style="border:1px solid #cfd8d2;color:${G};border-radius:3px;padding:2px 8px;margin-right:4px;font-size:12px;white-space:nowrap">${esc(n)}</span>`).join(' ')}</p>`
+  const chips = volg.length ? `<p style="margin:0 0 4px;color:#555;font-size:13px">Jij volgt:</p><p style="margin:0 0 14px;line-height:2.1">${volg.map(([s, n]) => `<a href="#${anker(n)}" style="border:1px solid #cfd8d2;color:${G};border-radius:3px;padding:2px 8px;margin-right:4px;font-size:12px;white-space:nowrap;text-decoration:none">${esc(n)} &darr;</a>`).join(' ')}</p>`
     : `<p style="margin:0 0 14px;color:#555;font-size:13px">Je volgt nog niets specifieks, dus je krijgt alle onderwerpen. Kies regelingen, doelen of onderwerpen via de knop Mail op de site.</p>`;
   const deelKop = (n, t, sub) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:30px 0 4px"><tr><td style="border-top:4px solid ${G};padding-top:10px"><span style="color:${G};font:bold 12px Arial;letter-spacing:.08em">DEEL ${n}</span><br><span style="color:${G};font:bold 22px Georgia,serif">${t}</span><br><span style="color:#666;font-size:13px">${sub}</span></td></tr></table>`;
   const sub = (t, n) => n ? `<p style="margin:22px 0 0;color:#555;font:bold 13px Arial;letter-spacing:.06em">${t.toUpperCase()} (${n})</p>` : '';

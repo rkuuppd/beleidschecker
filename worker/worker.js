@@ -192,11 +192,10 @@ function mailHtml(w, wk, namen, a, uitlink) {
     const an = m.duiding || autoAnalyse(naam, nMed, m, med1, p1, sp1);
     if (an) h += sectie(m.duiding ? 'MEDIA-ANALYSE' : 'MEDIA-ANALYSE IN CIJFERS', '#333', `<p style="margin:0;font-size:14px;line-height:1.55;background:#f6f8f3;padding:8px 12px">${esc(an)}</p>`, 'week');
     stat.push([naam, nMed, nPol]);
-    if (med.length) h += sectie('IN DE MEDIA', BLAUW, ul(med, BLAUW, x => esc(x.bron)), 'media');
-    if (p.length) h += sectie('IN DE POLITIEK', G, ul(p, G, x => esc(SOORT[x.soort] || x.soort)), 'politiek');
+    h += sectie('IN DE MEDIA', BLAUW, med.length ? ul(med, BLAUW, x => esc(x.bron)) : `<p style="margin:0;color:#777;font-size:13px">${med1.length ? 'De berichten hierover staan al hierboven.' : 'Geen mediaberichten deze week.'}</p>`, 'media');
+    h += sectie('IN DE POLITIEK', G, p.length ? ul(p, G, x => esc(SOORT[x.soort] || x.soort)) : `<p style="margin:0;color:#777;font-size:13px">${p1.length ? 'De politieke stukken hierover staan al hierboven.' : 'Geen politiek nieuws deze week: geen Kamerbrieven, moties, Kamervragen of besluiten.'}</p>`, 'politiek');
     if (sp.length) h += sectie('SPANNING', '#555', `<p style="margin:0;font-size:14px">${esc(sp[0].titel)}<br><span style="color:#666;font-size:12px">${esc(kort(sp[0].waarom))}</span></p>`);
-    if (!med.length && !p.length && !sp.length) h += `<p style="margin:8px 0 0;color:#777;font-size:13px">${al.length ? 'Het nieuws hierover staat al hierboven bij ' + al.map(esc).join(', ') + '.' : 'Deze week geen nieuws of politiek hierover.'}</p>`;
-    else if (al.length) h += `<p style="margin:6px 0 0;color:#777;font-size:12px">Zie ook hierboven: ${al.map(esc).join(', ')}.</p>`;
+    if (al.length) h += `<p style="margin:6px 0 0;color:#777;font-size:12px">Zie ook hierboven: ${al.map(esc).join(', ')}.</p>`;
     h += `<p style="margin:8px 0 0;font-size:13px"><a href="${SITE}/#/weekanalyse?week=${w}&amp;${q}" style="color:${G}">${(med1.length > 3 || p1.length > 3) ? 'Meer' : 'Verder'} op de site &rsaquo;</a></p>`;
     delen[soort].push(h + '</td></tr></table>');
   };

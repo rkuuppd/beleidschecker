@@ -142,9 +142,9 @@ function isoWeek(dt) {
 }
 
 function mailHtml(w, wk, namen, a, uitlink) {
-  const li = (t, u, extra, kl = G) => `<li style="margin:0 0 8px">${u ? `<a href="${esc(u)}" style="color:${kl}">${esc(t)}</a>` : esc(t)}${extra ? `<br><span style="color:#555;font-size:13px">${extra}</span>` : ''}</li>`;
+  const li = (t, u, extra, kl = G) => `<li style="margin:0 0 8px">${u ? `<a href="${esc(u)}" style="color:${kl}">${esc(t)}</a>` : esc(t)}${extra ? `<br><span style="color:#555;font-size:15px">${extra}</span>` : ''}</li>`;
   const kop = (t, sub) => `<h2 style="font:bold 18px Georgia,serif;color:${G};border-bottom:3px solid ${GEEL};padding-bottom:4px;margin:28px 0 10px">${esc(t)}${sub ? ` <span style="font:12px Arial;color:#777">${sub}</span>` : ''}</h2>`;
-  const lab = (t, kl) => `<p style="margin:0 0 6px;color:${kl};font-weight:bold;font-size:13px">${t}</p>`;
+  const lab = (t, kl) => `<p style="margin:0 0 6px;color:${kl};font-weight:bold;font-size:15px">${t}</p>`;
   const media = med => med.length ? lab('IN HET NIEUWS', BLAUW) + `<ul style="padding-left:18px;margin:0 0 12px">${med.map(x => li(x.titel, x.url, esc(x.bron) + (x.duiding ? ' · ' + esc(x.duiding) : ''))).join('')}</ul>` : '';
   const pol = items => items.length ? lab('IN DE POLITIEK', G) + `<ul style="padding-left:18px;margin:0 0 12px">${items.map(x => li(x.titel, x.url, esc(SOORT[x.soort] || x.soort) + (x.uitleg ? ' · ' + esc(x.uitleg) : ''))).join('')}</ul>` : '';
   const duid = t => t ? `<p style="margin:0 0 10px;background:#f6f8f3;border-left:4px solid ${GEEL};padding:8px 12px">${esc(t)}</p>` : '';
@@ -157,27 +157,32 @@ function mailHtml(w, wk, namen, a, uitlink) {
   // Volgorde: regelingen, dan beleidsdoelen, dan onderwerpen. Een bericht, stuk of spanning staat maar 1 keer in de mail:
   // wat al bij een eerder blok stond, wordt verderop weggelaten met een verwijzing.
   const KL = { regeling: '#7a3fb0', beleidsdoel: '#8a2a5c', onderwerp: '#1f6f78' }, KL2 = { regeling: '#4b2170', beleidsdoel: '#55163a', onderwerp: '#0f4249' };
-  const leegr = t => `<p style="margin:0 0 12px;color:#888;font-size:13px">${t}</p>`;
+  const leegr = t => `<p style="margin:0 0 12px;color:#888;font-size:15px">${t}</p>`;
   const gezien = new Map(); // sleutel -> naam van het blok waar het al staat
   const sl = x => 'u:' + (x.url || x.titel || '');
   const ontdubbel = (lijstje, waar) => { const uit = [], al = new Set(); for (const x of lijstje) { const k = sl(x); if (gezien.has(k)) al.add(gezien.get(k)); else uit.push(x); } return [uit, [...al]]; };
   const anker = n => 'b-' + String(n).normalize('NFKD').replace(/[^\w]+/g, '-').toLowerCase().slice(0, 50);
   const stat = [];
   const TYPN = { landelijk: 'landelijke media', regionaal: 'regionale media', vakmedia: 'vakmedia', opinie: 'opiniestukken' };
-  const autoAnalyse = (naam, nMed, m, med, p, sp) => {
-    if (!nMed && !p.length) return '';
-    const z = [];
+  const autoAnalyse = (naam, nMed, m, med, p, sp) => { // lijst van [kop, tekst, extraHtml]
+    if (!nMed && !p.length) return [];
+    const z = [], tot = ((wk.dashboard || {}).telling || {}).energie;
     if (nMed) {
-      const tot = ((wk.dashboard || {}).telling || {}).energie;
-      z.push(`Deze week ${nMed} ${nMed === 1 ? 'mediabericht' : 'mediaberichten'}${m.bronnen ? ` in ${m.bronnen} verschillende media` : ''}${tot ? `, ${Math.max(1, Math.round(100 * nMed / tot))}% van al het energienieuws` : ''}.`);
+      z.push(['Hoeveel aandacht', `Deze week verschenen ${nMed} ${nMed === 1 ? 'mediabericht' : 'mediaberichten'}${m.bronnen ? ` in ${m.bronnen} verschillende media` : ''}${tot ? `. Dat is ${Math.max(1, Math.round(100 * nMed / tot))}% van al het energie- en klimaatnieuws` : ''}.`]);
       const pt = Object.entries(m.perType && Object.keys(m.perType).length ? m.perType : med.reduce((o, x) => (x.type && (o[x.type] = (o[x.type] || 0) + 1), o), {})).filter(([k]) => TYPN[k]).sort((a, b) => b[1] - a[1]);
-      if (pt.length) z.push(`Vooral in ${TYPN[pt[0][0]]} (${pt[0][1]})${pt[1] ? `, daarna ${TYPN[pt[1][0]]} (${pt[1][1]})` : ''}.`);
-    }
+      const bronTel = Object.entries(med.reduce((o, x) => (x.bron && (o[x.bron] = (o[x.bron] || 0) + 1), o), {})).sort((a, b) => b[1] - a[1]);
+      if (pt.length) {
+        const som = pt.reduce((t, x) => t + x[1], 0), kl = [BLAUW, '#6fa3dc', '#a9c8ec', '#1d4f86'];
+        const bar = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 2px"><tr>${pt.map(([, n], i) => `<td style="background:${kl[i % 4]};height:10px;width:${Math.round(100 * n / som)}%;border-right:2px solid #fff"></td>`).join('')}</tr></table><p style="margin:0;font-size:13px;color:#555">${pt.map(([k, n], i) => `<span style="color:${kl[i % 4]}">&#9632;</span> ${TYPN[k]} ${n}`).join(' &nbsp; ')}</p>`;
+        z.push(['Wie berichtte erover', `Vooral ${TYPN[pt[0][0]]} (${pt[0][1]})${pt[1] ? `, daarna ${TYPN[pt[1][0]]} (${pt[1][1]})` : ''}.${bronTel[0] && bronTel[0][1] > 1 ? ` ${bronTel[0][0]} schreef er het vaakst over.` : ''}${(m.afzenders || 0) ? ` Daarnaast ${m.afzenders} ${m.afzenders === 1 ? 'bericht' : 'berichten'} van organisaties zelf (overheid, belangenclubs, bedrijven), die niet meetellen.` : ''}`, bar]);
+      }
+    } else z.push(['Hoeveel aandacht', 'Geen mediaberichten deze week.']);
     const so = [...new Set(p.map(x => (SOORT[x.soort] || x.soort || '').toLowerCase()).filter(Boolean))];
-    z.push(p.length ? `In de politiek ${p.length} ${p.length === 1 ? 'stuk' : 'stukken'} (${so.join(', ')}).` : 'In de politiek gebeurde er deze week niets over.');
-    z.push(nMed && !p.length ? 'Het leeft dus in de media, maar (nog) niet in Den Haag.' : !nMed && p.length ? 'De politiek was ermee bezig, maar de media pakten het niet op.' : 'Media en politiek waren er allebei mee bezig.');
-    return z.join(' ');
+    z.push(['In de politiek', p.length ? `${p.length} ${p.length === 1 ? 'politiek stuk' : 'politieke stukken'}: ${so.join(', ')}.` : 'Geen politiek nieuws deze week: geen Kamerbrieven, moties, Kamervragen of besluiten.']);
+    z.push(['Media en politiek', nMed && !p.length ? 'Het onderwerp leeft in de media, maar (nog) niet in Den Haag.' : !nMed && p.length ? 'De politiek was ermee bezig, maar de media pakten het niet op.' : 'Media en politiek waren er allebei mee bezig.']);
+    return z;
   };
+  const duidHtml = t => String(t).split('\n').map(x => x.trim()).filter(Boolean).map(x => x.startsWith('## ') ? `<p style="margin:10px 0 2px;font:bold 17px Georgia,serif;color:${G}">${esc(x.slice(3))}</p>` : `<p style="margin:0 0 6px;font-size:16px;line-height:1.6">${esc(x)}</p>`).join('');
   const blok = (soort, naam, m, med0, p0, sp0, q, verderTekst) => {
     const [med1, al1] = ontdubbel(med0, naam), [p1, al2] = ontdubbel(p0, naam), [sp1, al3] = ontdubbel(sp0.map(x => ({ ...x, url: 's:' + x.titel })), naam);
     const med = med1.slice(0, 3), p = p1.slice(0, 3), sp = sp1.slice(0, 1);
@@ -185,18 +190,18 @@ function mailHtml(w, wk, namen, a, uitlink) {
     const al = [...new Set([...al1, ...al2, ...al3])];
     const nMed = Math.max(m.media || 0, med1.length), nPol = p1.length, tot = nMed + nPol || 1;
     const balk = nMed + nPol ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 0"><tr>${nMed ? `<td style="background:${BLAUW};height:6px;width:${Math.round(100 * nMed / tot)}%"></td>` : ''}${nPol ? `<td style="background:${G};height:6px"></td>` : ''}</tr></table>` : '';
-    const sectie = (t, kl, inh, ic) => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0 4px"><tr>${ic ? `<td style="padding-right:6px">${ico(ic, 18)}</td>` : ''}<td style="color:${kl};font:bold 11px Arial;letter-spacing:.08em">${t}</td></tr></table>${inh}`;
-    const ul = (l, kl, f) => `<ul style="padding-left:16px;margin:0">${l.map(x => `<li style="margin:0 0 4px;font-size:14px">${x.url ? `<a href="${esc(x.url)}" style="color:${kl}">${esc(x.titel)}</a>` : esc(x.titel)} <span style="color:#888;font-size:12px">${f(x)}</span></li>`).join('')}</ul>`;
+    const sectie = (t, kl, inh, ic) => `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0 4px"><tr>${ic ? `<td style="padding-right:6px">${ico(ic, 18)}</td>` : ''}<td style="color:${kl};font:bold 12px Arial;letter-spacing:.08em">${t}</td></tr></table>${inh}`;
+    const ul = (l, kl, f) => `<ul style="padding-left:16px;margin:0">${l.map(x => `<li style="margin:0 0 4px;font-size:16px">${x.url ? `<a href="${esc(x.url)}" style="color:${kl}">${esc(x.titel)}</a>` : esc(x.titel)} <span style="color:#888;font-size:14px">${f(x)}</span></li>`).join('')}</ul>`;
     const kort = t => { t = String(t || ''); return t.length > 140 ? t.slice(0, 137).replace(/\s\S*$/, '') + '…' : t; };
-    let h = `<a name="${anker(naam)}" id="${anker(naam)}"></a><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 0;border:1px solid #dfe5e0;border-top:4px solid ${G}"><tr><td style="padding:14px 16px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td width="44" style="vertical-align:top;padding-right:12px">${ico(soort === 'beleidsdoel' ? 'doel' : soort, 40)}</td><td style="vertical-align:top"><span style="color:#777;font:bold 10px Arial;letter-spacing:.1em">${soort.toUpperCase()}</span><br><span style="color:${G};font:bold 17px Georgia,serif">${esc(naam)}</span><br><span style="font-size:12px;color:#555"><span style="color:${BLAUW}">&#9632;</span> ${nMed} in de media &nbsp; <span style="color:${G}">&#9632;</span> ${nPol} in de politiek${sp1.length ? ` &nbsp; ${sp1.length} ${sp1.length === 1 ? 'spanning' : 'spanningen'}` : ''}</span>${balk}</td></tr></table>`;
-    const an = m.duiding || autoAnalyse(naam, nMed, m, med1, p1, sp1);
-    if (an) h += sectie(m.duiding ? 'MEDIA-ANALYSE' : 'MEDIA-ANALYSE IN CIJFERS', '#333', `<p style="margin:0;font-size:14px;line-height:1.55;background:#f6f8f3;padding:8px 12px">${esc(an)}</p>`, 'week');
+    let h = `<a name="${anker(naam)}" id="${anker(naam)}"></a><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 0;border:1px solid #dfe5e0;border-top:4px solid ${G}"><tr><td style="padding:14px 16px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td width="44" style="vertical-align:top;padding-right:12px">${ico(soort === 'beleidsdoel' ? 'doel' : soort, 40)}</td><td style="vertical-align:top"><span style="color:#777;font:bold 11px Arial;letter-spacing:.1em">${soort.toUpperCase()}</span><br><span style="color:${G};font:bold 20px Georgia,serif">${esc(naam)}</span><br><span style="font-size:14px;color:#555"><span style="color:${BLAUW}">&#9632;</span> ${nMed} in de media &nbsp; <span style="color:${G}">&#9632;</span> ${nPol} in de politiek${sp1.length ? ` &nbsp; ${sp1.length} ${sp1.length === 1 ? 'spanning' : 'spanningen'}` : ''}</span>${balk}</td></tr></table>`;
+    const an = m.duiding ? duidHtml(m.duiding) : autoAnalyse(naam, nMed, m, med1, p1, sp1).map(([k, t, x]) => `<p style="margin:10px 0 2px;font:bold 17px Georgia,serif;color:${G}">${k}</p><p style="margin:0 0 4px;font-size:16px;line-height:1.6">${esc(t)}</p>${x || ''}`).join('');
+    if (an) h += sectie(m.duiding ? 'MEDIA-ANALYSE' : 'MEDIA-ANALYSE IN CIJFERS', '#333', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#f6f8f3;border-left:4px solid ${GEEL};padding:4px 16px 12px">${an}</td></tr></table>`, 'week');
     stat.push([naam, nMed, nPol]);
-    h += sectie('IN DE MEDIA', BLAUW, med.length ? ul(med, BLAUW, x => esc(x.bron)) : `<p style="margin:0;color:#777;font-size:13px">${med1.length ? 'De berichten hierover staan al hierboven.' : 'Geen mediaberichten deze week.'}</p>`, 'media');
-    h += sectie('IN DE POLITIEK', G, p.length ? ul(p, G, x => esc(SOORT[x.soort] || x.soort)) : `<p style="margin:0;color:#777;font-size:13px">${p1.length ? 'De politieke stukken hierover staan al hierboven.' : 'Geen politiek nieuws deze week: geen Kamerbrieven, moties, Kamervragen of besluiten.'}</p>`, 'politiek');
-    if (sp.length) h += sectie('SPANNING', '#555', `<p style="margin:0;font-size:14px">${esc(sp[0].titel)}<br><span style="color:#666;font-size:12px">${esc(kort(sp[0].waarom))}</span></p>`);
-    if (al.length) h += `<p style="margin:6px 0 0;color:#777;font-size:12px">Zie ook hierboven: ${al.map(esc).join(', ')}.</p>`;
-    h += `<p style="margin:8px 0 0;font-size:13px"><a href="${SITE}/#/weekanalyse?week=${w}&amp;${q}" style="color:${G}">${(med1.length > 3 || p1.length > 3) ? 'Meer' : 'Verder'} op de site &rsaquo;</a></p>`;
+    h += sectie('IN DE MEDIA', BLAUW, med.length ? ul(med, BLAUW, x => esc(x.bron)) : `<p style="margin:0;color:#777;font-size:15px">${med1.length ? 'De berichten hierover staan al hierboven.' : 'Geen mediaberichten deze week.'}</p>`, 'media');
+    h += sectie('IN DE POLITIEK', G, p.length ? ul(p, G, x => esc(SOORT[x.soort] || x.soort)) : `<p style="margin:0;color:#777;font-size:15px">${p1.length ? 'De politieke stukken hierover staan al hierboven.' : 'Geen politiek nieuws deze week: geen Kamerbrieven, moties, Kamervragen of besluiten.'}</p>`, 'politiek');
+    if (sp.length) h += sectie('SPANNING', '#555', `<p style="margin:0;font-size:16px">${esc(sp[0].titel)}<br><span style="color:#666;font-size:14px">${esc(kort(sp[0].waarom))}</span></p>`);
+    if (al.length) h += `<p style="margin:6px 0 0;color:#777;font-size:14px">Zie ook hierboven: ${al.map(esc).join(', ')}.</p>`;
+    h += `<p style="margin:8px 0 0;font-size:15px"><a href="${SITE}/#/weekanalyse?week=${w}&amp;${q}" style="color:${G}">${(med1.length > 3 || p1.length > 3) ? 'Meer' : 'Verder'} op de site &rsaquo;</a></p>`;
     delen[soort].push(h + '</td></tr></table>');
   };
 
@@ -224,12 +229,12 @@ function mailHtml(w, wk, namen, a, uitlink) {
   }
   const volg = [...R.map(id => ['regeling', (namen.regelingen || {})[id] || id]), ...D.map(id => ['beleidsdoel', (namen.doelen || {})[id] || id]),
     ...T.map(t => ['onderwerp', namen.boom[t].naam]), ...O0.map(o => ['onderwerp', OND[o]])];
-  const chips = volg.length ? `<p style="margin:0 0 4px;color:#555;font-size:13px">Jij volgt:</p><p style="margin:0 0 14px;line-height:2.1">${volg.map(([s, n]) => `<a href="#${anker(n)}" style="border:1px solid #cfd8d2;color:${G};border-radius:3px;padding:2px 8px;margin-right:4px;font-size:12px;white-space:nowrap;text-decoration:none">${esc(n)} &darr;</a>`).join(' ')}</p>`
-    : `<p style="margin:0 0 14px;color:#555;font-size:13px">Je volgt nog niets specifieks, dus je krijgt alle onderwerpen. Kies regelingen, doelen of onderwerpen via de knop Mail op de site.</p>`;
+  const chips = volg.length ? `<p style="margin:0 0 4px;color:#555;font-size:15px">Jij volgt:</p><p style="margin:0 0 14px;line-height:2.1">${volg.map(([s, n]) => `<a href="#${anker(n)}" style="border:1px solid #cfd8d2;color:${G};border-radius:3px;padding:2px 8px;margin-right:4px;font-size:14px;text-decoration:none;display:inline-block;margin-bottom:4px">${esc(n)} &darr;</a>`).join(' ')}</p>`
+    : `<p style="margin:0 0 14px;color:#555;font-size:15px">Je volgt nog niets specifieks, dus je krijgt alle onderwerpen. Kies regelingen, doelen of onderwerpen via de knop Mail op de site.</p>`;
   const algemeen = a.ALGEMEEN !== 'nee' || niets;
   const jouwKort = (() => { const sm = stat.reduce((t, x) => t + x[1], 0), sp2 = stat.reduce((t, x) => t + x[2], 0), top = [...stat].sort((x, y) => y[1] + y[2] - x[1] - x[2])[0], stil = stat.filter(x => !x[1] && !x[2]).map(x => x[0]);
-    return stat.length ? `<p style="margin:12px 0 0;font-size:14px;line-height:1.55;background:#f6f8f3;border-left:4px solid ${GEEL};padding:10px 14px"><b>Jouw week in het kort.</b> Over wat jij volgt verschenen ${sm} mediaberichten en ${sp2} politieke stukken.${top && (top[1] || top[2]) ? ` De meeste aandacht ging naar ${esc(top[0])} (${top[1]} in de media, ${top[2]} in de politiek).` : ''}${stil.length ? ` Stil bleef het rond ${stil.map(esc).join(', ')}.` : ''}</p>` : ''; })();
-  const deelKop = (n, t, sub) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:30px 0 4px"><tr><td style="border-top:4px solid ${G};padding-top:10px"><span style="color:${G};font:bold 12px Arial;letter-spacing:.08em">DEEL ${n}</span><br><span style="color:${G};font:bold 22px Georgia,serif">${t}</span><br><span style="color:#666;font-size:13px">${sub}</span></td></tr></table>`;
+    return stat.length ? `<p style="margin:12px 0 0;font-size:16px;line-height:1.55;background:#f6f8f3;border-left:4px solid ${GEEL};padding:10px 14px"><b>Jouw week in het kort.</b> Over wat jij volgt verschenen ${sm} mediaberichten en ${sp2} politieke stukken.${top && (top[1] || top[2]) ? ` De meeste aandacht ging naar ${esc(top[0])} (${top[1]} in de media, ${top[2]} in de politiek).` : ''}${stil.length ? ` Stil bleef het rond ${stil.map(esc).join(', ')}.` : ''}</p>` : ''; })();
+  const deelKop = (n, t, sub) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:30px 0 4px"><tr><td style="border-top:4px solid ${G};padding-top:10px"><span style="color:${G};font:bold 13px Arial;letter-spacing:.08em">DEEL ${n}</span><br><span style="color:${G};font:bold 22px Georgia,serif">${t}</span><br><span style="color:#666;font-size:15px">${sub}</span></td></tr></table>`;
   const sub = (t, n, ic) => n ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 0"><tr><td style="padding-right:8px">${ico(ic, 24)}</td><td style="color:${G};font:bold 14px Arial;letter-spacing:.06em">${t.toUpperCase()} (${n})</td></tr></table>` : '';
   // Dashboard: zelfde cijfers als de Weekanalyse, gefilterd op wat de abonnee volgt
   const alles = true; // algemene analyse: altijd alles (persoonlijke delen staan in 'Wat jij volgt')
@@ -240,31 +245,31 @@ function mailHtml(w, wk, namen, a, uitlink) {
   const th = (db.thema || []).filter(t => alles || (THEMA_OND[t.thema] || ['klimaat']).some(o => S.has(o))).slice(0, 6);
   if (th.length) {
     const max = Math.max(...(db.thema || []).map(t => t.score), 1);
-    const pil = l => { const k = { zwaar: [G, '#fff'], middel: ['#dfe9e2', G], licht: ['#eee', '#555'] }[l] || ['#e4e4e4', '#444']; return l ? `<span style="background:${k[0]};color:${k[1]};border-radius:9px;padding:1px 8px;font-size:11px;font-weight:bold">${esc(l)}</span>` : ''; };
-    const trend = t => t.vorige == null ? '<span style="color:#777;font-size:11px">nieuw</span>' : t.score > t.vorige * 1.2 ? '<span style="color:#1a7f37">&#9650;</span>' : t.score < t.vorige * 0.8 ? '<span style="color:#b3261e">&#9660;</span>' : '<span style="color:#999">&#9654;</span>';
-    const hd = (t, w, al = 'left') => `<td style="padding:0 6px 6px 0;width:${w};font-size:11px;color:#777;font-weight:bold;letter-spacing:.04em;text-align:${al};border-bottom:2px solid ${G}">${t}</td>`;
+    const pil = l => { const k = { zwaar: [G, '#fff'], middel: ['#dfe9e2', G], licht: ['#eee', '#555'] }[l] || ['#e4e4e4', '#444']; return l ? `<span style="background:${k[0]};color:${k[1]};border-radius:9px;padding:1px 8px;font-size:13px;font-weight:bold">${esc(l)}</span>` : ''; };
+    const trend = t => t.vorige == null ? '<span style="color:#777;font-size:13px">nieuw</span>' : t.score > t.vorige * 1.2 ? '<span style="color:#1a7f37">&#9650;</span>' : t.score < t.vorige * 0.8 ? '<span style="color:#b3261e">&#9660;</span>' : '<span style="color:#999">&#9654;</span>';
+    const hd = (t, w, al = 'left') => `<td style="padding:0 6px 6px 0;width:${w};font-size:13px;color:#777;font-weight:bold;letter-spacing:.04em;text-align:${al};border-bottom:2px solid ${G}">${t}</td>`;
     const pijlT = t => t.vorige == null ? 'nieuw' : t.score > t.vorige * 1.2 ? 'meer' : t.score < t.vorige * 0.8 ? 'minder' : 'gelijk';
-    dl.push(kop('Waar ging het nieuws over') + `<p style="margin:0 0 10px;color:#666;font-size:12px">De zes onderwerpen met de meeste media-aandacht deze week.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px"><tr>${hd('ONDERWERP', '30%')}${hd('MEDIA-AANDACHT', '34%')}${hd('VORIGE WEEK', '18%', 'center')}${hd('GEVOLGEN', '18%', 'center')}</tr>` +
-      th.map(t => `<tr class="rij"><td style="padding:8px 6px 0 0;vertical-align:top"><b>${esc(t.thema)}</b></td><td class="bar" style="padding:8px 6px 0 0;vertical-align:top"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#e8ede4;height:10px"><div style="width:${Math.max(4, Math.round(100 * t.score / max))}%;height:10px;background:${BLAUW}"></div></td></tr></table><span style="font-size:11px;color:#777">${t.berichten} berichten in ${t.media} media</span></td><td style="padding:8px 0 0;vertical-align:top;text-align:center;white-space:nowrap">${trend(t)} <span style="font-size:11px;color:#777">${pijlT(t)}</span></td><td style="padding:8px 0 0;vertical-align:top;text-align:center">${pil(t.zwaarteLabel)}</td></tr>
-<tr><td colspan="4" style="padding:2px 0 8px;color:#777;font-size:12px;border-bottom:1px solid #eee">Toon: ${esc(t.toon || 'neutraal')}${(t.stemmen || []).length ? ' · aan het woord: ' + esc(t.stemmen.slice(0, 3).join(', ')) : ''}</td></tr>`).join('') + '</table>' +
-      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px 0 0;background:#f6f8f3"><tr><td style="padding:10px 12px;font-size:12px;color:#444;line-height:1.7"><b>Zo lees je de tabel</b><br>
+    dl.push(kop('Waar ging het nieuws over') + `<p style="margin:0 0 10px;color:#666;font-size:14px">De zes onderwerpen met de meeste media-aandacht deze week.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px"><tr>${hd('ONDERWERP', '30%')}${hd('MEDIA-AANDACHT', '34%')}${hd('VORIGE WEEK', '18%', 'center')}${hd('GEVOLGEN', '18%', 'center')}</tr>` +
+      th.map(t => `<tr class="rij"><td style="padding:8px 6px 0 0;vertical-align:top"><b>${esc(t.thema)}</b></td><td class="bar" style="padding:8px 6px 0 0;vertical-align:top"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#e8ede4;height:10px"><div style="width:${Math.max(4, Math.round(100 * t.score / max))}%;height:10px;background:${BLAUW}"></div></td></tr></table><span style="font-size:13px;color:#777">${t.berichten} berichten in ${t.media} media</span></td><td style="padding:8px 0 0;vertical-align:top;text-align:center;white-space:nowrap">${trend(t)} <span style="font-size:13px;color:#777">${pijlT(t)}</span></td><td style="padding:8px 0 0;vertical-align:top;text-align:center">${pil(t.zwaarteLabel)}</td></tr>
+<tr><td colspan="4" style="padding:2px 0 8px;color:#777;font-size:14px;border-bottom:1px solid #eee">Toon: ${esc(t.toon || 'neutraal')}${(t.stemmen || []).length ? ' · aan het woord: ' + esc(t.stemmen.slice(0, 3).join(', ')) : ''}</td></tr>`).join('') + '</table>' +
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:10px 0 0;background:#f6f8f3"><tr><td style="padding:10px 12px;font-size:14px;color:#444;line-height:1.7"><b>Zo lees je de tabel</b><br>
 <span style="display:inline-block;width:28px;height:8px;background:${BLAUW};vertical-align:middle"></span> <b>Media-aandacht:</b> hoe vaak en in hoeveel verschillende media het onderwerp voorkwam. Een langere balk is meer aandacht, vergeleken met het grootste onderwerp van de week.<br>
 <span style="color:#1a7f37">&#9650;</span> meer &nbsp; <span style="color:#b3261e">&#9660;</span> minder &nbsp; <span style="color:#999">&#9654;</span> ongeveer gelijk aan vorige week (meer dan 20% verschil telt als meer of minder).<br>
 <b>Gevolgen:</b> ${pil('licht')} kort nieuws zonder grote gevolgen &nbsp; ${pil('middel')} raakt beleid of portemonnee &nbsp; ${pil('zwaar')} grote gevolgen, politiek besproken of met verdieping in de media.</td></tr></table>`);
     const radar = th.filter(t => t.onderDeRadar);
-    if (radar.length) dl.push(`<p style="margin:12px 0 0;background:#fff8dc;padding:8px 12px;font-size:13px"><b>Onder de radar:</b> ${radar.map(t => esc(t.thema)).join(', ')}. Veel aandacht in vakmedia en bij organisaties, nog weinig in landelijke media.</p>`);
+    if (radar.length) dl.push(`<p style="margin:12px 0 0;background:#fff8dc;padding:8px 12px;font-size:15px"><b>Onder de radar:</b> ${radar.map(t => esc(t.thema)).join(', ')}. Veel aandacht in vakmedia en bij organisaties, nog weinig in landelijke media.</p>`);
   }
   const pm = (db.politiekMedia || []).filter(x => alles || S.has(x.onderwerp));
   if (pm.length) {
     const bar = (v, kl) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#eef0ec;height:8px"><div style="width:${Math.max(2, v)}%;height:8px;background:${kl}"></div></td></tr></table>`;
-    dl.push(kop('Politiek vs. media', 'aandeel deze week') + `<p style="margin:0 0 8px;color:#666;font-size:12px"><span style="color:${G}">&#9632;</span> aandeel van de politieke stukken &nbsp; <span style="color:${BLAUW}">&#9632;</span> aandeel van de media-aandacht</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px">` +
-      pm.map(x => `<tr class="rij"><td style="padding:6px 8px 6px 0;width:34%;vertical-align:top;border-bottom:1px solid #eee"><b>${esc(OND[x.onderwerp] || x.onderwerp)}</b><br><span style="font-size:11px;color:${x.label === 'in balans' ? '#777' : '#b35c00'}">${esc(x.label)}</span></td><td style="padding:6px 0;vertical-align:top;border-bottom:1px solid #eee">${bar(x.politiek, G)}<div style="height:4px"></div>${bar(x.media, BLAUW)}</td><td style="padding:6px 0 6px 8px;width:16%;vertical-align:top;font-size:12px;color:#555;white-space:nowrap;border-bottom:1px solid #eee">${x.politiek}% / ${x.media}%</td></tr>`).join('') + '</table>');
+    dl.push(kop('Politiek vs. media', 'aandeel deze week') + `<p style="margin:0 0 8px;color:#666;font-size:14px"><span style="color:${G}">&#9632;</span> aandeel van de politieke stukken &nbsp; <span style="color:${BLAUW}">&#9632;</span> aandeel van de media-aandacht</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px">` +
+      pm.map(x => `<tr class="rij"><td style="padding:6px 8px 6px 0;width:34%;vertical-align:top;border-bottom:1px solid #eee"><b>${esc(OND[x.onderwerp] || x.onderwerp)}</b><br><span style="font-size:13px;color:${x.label === 'in balans' ? '#777' : '#b35c00'}">${esc(x.label)}</span></td><td style="padding:6px 0;vertical-align:top;border-bottom:1px solid #eee">${bar(x.politiek, G)}<div style="height:4px"></div>${bar(x.media, BLAUW)}</td><td style="padding:6px 0 6px 8px;width:16%;vertical-align:top;font-size:14px;color:#555;white-space:nowrap;border-bottom:1px solid #eee">${x.politiek}% / ${x.media}%</td></tr>`).join('') + '</table>');
   }
   const kp = (db.koppels || []).filter(k => raakt(k.goals)).slice(0, 2);
-  if (kp.length) dl.push(kop('Hoe reageerde het nieuws op de politiek') + kp.map(k => `<p style="margin:0 0 4px"><span style="font-size:11px;color:#777">${esc(k.richting || '')}</span><br>${k.url ? `<a href="${esc(k.url)}" style="color:${G};font-weight:bold">${esc(k.wat)}</a>` : `<b>${esc(k.wat)}</b>`}</p><ul style="padding-left:18px;margin:0 0 4px">${(k.media || []).slice(0, 2).map(m => li(m.titel, m.url, esc(m.bron) + (m.invalshoek ? ' · invalshoek: ' + esc(m.invalshoek) : ''))).join('')}</ul>${k.nietInKoppen ? `<p style="margin:0 0 14px;color:#666;font-size:12px"><b>Niet in de koppen:</b> ${esc(k.nietInKoppen)}</p>` : ''}`).join(''));
+  if (kp.length) dl.push(kop('Hoe reageerde het nieuws op de politiek') + kp.map(k => `<p style="margin:0 0 4px"><span style="font-size:13px;color:#777">${esc(k.richting || '')}</span><br>${k.url ? `<a href="${esc(k.url)}" style="color:${G};font-weight:bold">${esc(k.wat)}</a>` : `<b>${esc(k.wat)}</b>`}</p><ul style="padding-left:18px;margin:0 0 4px">${(k.media || []).slice(0, 2).map(m => li(m.titel, m.url, esc(m.bron) + (m.invalshoek ? ' · invalshoek: ' + esc(m.invalshoek) : ''))).join('')}</ul>${k.nietInKoppen ? `<p style="margin:0 0 14px;color:#666;font-size:14px"><b>Niet in de koppen:</b> ${esc(k.nietInKoppen)}</p>` : ''}`).join(''));
   const spAl = (db.spanningen || []).filter(x => gezien.has('u:s:' + x.titel)).length, sp = (db.spanningen || []).filter(x => raakt(x.goals, x.inst) && !gezien.has('u:s:' + x.titel));
-  if (sp.length) dl.push(kop('Spanningen in het nieuws', 'botsende doelen') + `<ul style="padding-left:18px;margin:0">${sp.slice(0, 3).map(x => li(x.titel, (x.goals[0] ? `${SITE}/doel/${encodeURIComponent(x.goals[0])}/` : `${SITE}/#/weekanalyse?week=${w}`), esc(x.waarom))).join('')}</ul>${spAl ? `<p style="margin:4px 0 0;color:#666;font-size:12px;font-style:italic">Nog ${spAl} ${spAl === 1 ? 'spanning staat' : 'spanningen staan'} hierboven bij wat jij volgt.</p>` : ''}`);
-  const cijf = db.telling ? `<p style="margin:0 0 12px;font-size:13px;color:#444">We lazen deze week ${db.telling.gescand} nieuwsberichten, waarvan ${db.telling.energie} over energie en klimaat. In de politiek waren er ${wk.items.length} Kamerstukken, moties en besluiten.</p>` : '';
+  if (sp.length) dl.push(kop('Spanningen in het nieuws', 'botsende doelen') + `<ul style="padding-left:18px;margin:0">${sp.slice(0, 3).map(x => li(x.titel, (x.goals[0] ? `${SITE}/doel/${encodeURIComponent(x.goals[0])}/` : `${SITE}/#/weekanalyse?week=${w}`), esc(x.waarom))).join('')}</ul>${spAl ? `<p style="margin:4px 0 0;color:#666;font-size:14px;font-style:italic">Nog ${spAl} ${spAl === 1 ? 'spanning staat' : 'spanningen staan'} hierboven bij wat jij volgt.</p>` : ''}`);
+  const cijf = db.telling ? `<p style="margin:0 0 12px;font-size:15px;color:#444">We lazen deze week ${db.telling.gescand} nieuwsberichten, waarvan ${db.telling.energie} over energie en klimaat. In de politiek waren er ${wk.items.length} Kamerstukken, moties en besluiten.</p>` : '';
   const kern = (wk.kernpunten || []).length ? `<ul style="padding-left:18px">${wk.kernpunten.slice(0, 3).map(k => `<li style="margin:0 0 6px">${esc(typeof k === 'string' ? k : k.tekst || k.titel)}</li>`).join('')}</ul>`
     : (wk.analyse ? `<p>${esc(String(wk.analyse).split('\n')[0])}</p>` : '');
   return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
@@ -279,12 +284,13 @@ function mailHtml(w, wk, namen, a, uitlink) {
  .rij td{display:block!important;width:100%!important;text-align:left!important;padding:2px 0!important}
  .rij td.bar{padding:4px 0 2px!important}
  h2{font-size:17px!important}
- body,table{font-size:15px!important}
+ body,table{font-size:17px!important}
  .knop{display:block!important;text-align:center!important}
 }
 </style></head><body style="margin:0;background:#f3f1ea"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" class="buiten" style="padding:16px">
-<table role="presentation" width="900" class="wrap" cellpadding="0" cellspacing="0" style="max-width:900px;width:100%;background:#fff;font:15px/1.5 Arial,sans-serif;color:#222">
-<tr><td class="kop" style="background:${G};padding:18px 24px"><span style="color:${GEEL};font:bold 13px Arial;letter-spacing:.08em">BELEIDSCHECKER · WEEKANALYSE</span><br><span class="titel" style="color:#fff;font:bold 22px Georgia,serif">Week ${weeknr(w)}: energie- en klimaatbeleid</span></td></tr>
+<table role="presentation" width="900" class="wrap" cellpadding="0" cellspacing="0" style="max-width:900px;width:100%;background:#fff;font:17px/1.55 Arial,sans-serif;color:#222">
+<tr><td style="padding:0;background:#0f6b46"><a href="${SITE}/#/weekanalyse?week=${w}"><img src="${SITE}/mail/banner.jpg" width="900" alt="Beleidschecker Weekanalyse" style="display:block;width:100%;height:auto;border:0"></a></td></tr>
+<tr><td class="kop" style="background:${G};padding:12px 24px;border-bottom:4px solid ${GEEL}"><span class="titel" style="color:#fff;font:bold 22px Georgia,serif">Week ${weeknr(w)}</span><span style="color:#d9e8de;font-size:17px"> &nbsp;·&nbsp; energie- en klimaatbeleid in media en politiek</span></td></tr>
 <tr><td class="in" style="padding:20px 24px">
 ${chips}
 ${deelKop(1, 'Wat jij volgt', 'Eerst je regelingen, dan je beleidsdoelen, dan je onderwerpen. Elk bericht staat er maar één keer in.')}
@@ -295,10 +301,10 @@ ${sub('Jouw onderwerpen', delen.onderwerp.length, 'onderwerp')}${delen.onderwerp
 ${algemeen ? `${deelKop(2, 'De week in het algemeen', 'Het totaalbeeld van alle media en politiek over energie en klimaat')}
 ${kern ? `<h2 style="font:bold 18px Georgia,serif;color:${G};margin:12px 0 8px">In het kort</h2>${kern}` : ''}
 ${cijf}${dl.join('\n')}` : ''}
-${leeg.length ? `<p style="margin:20px 0 0;color:#666;font-size:13px">Deze week geen nieuws of politiek over: ${leeg.map(esc).join(', ')}.</p>` : ''}
+${leeg.length ? `<p style="margin:20px 0 0;color:#666;font-size:15px">Deze week geen nieuws of politiek over: ${leeg.map(esc).join(', ')}.</p>` : ''}
 <p style="margin:28px 0 0;text-align:center"><a href="${SITE}/#/weekanalyse?week=${w}" class="knop" style="background:${G};color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-bottom:3px solid ${GEEL}">Bekijk de hele weekanalyse</a></p>
 </td></tr>
-<tr><td class="in" style="padding:16px 24px;background:#f3f1ea;color:#666;font-size:12px">Je krijgt deze mail omdat je je hebt ingeschreven op beleidschecker.nl. Beleidschecker is een hobbyproject, gemaakt met hulp van AI: controleer bronnen altijd zelf.<br>
+<tr><td class="in" style="padding:16px 24px;background:#f3f1ea;color:#666;font-size:14px">Je krijgt deze mail omdat je je hebt ingeschreven op beleidschecker.nl. Beleidschecker is een hobbyproject, gemaakt met hulp van AI: controleer bronnen altijd zelf.<br>
 Andere keuzes? Schrijf je opnieuw in op de site. <a href="${uitlink}" style="color:#666">Uitschrijven</a></td></tr>
 </table></td></tr></table></body></html>`;
 }

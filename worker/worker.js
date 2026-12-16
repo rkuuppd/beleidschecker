@@ -264,7 +264,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
   const kp = (db.koppels || []).filter(k => raakt(k.goals)).slice(0, 2);
   if (kp.length) dl.push(kop('Hoe reageerde het nieuws op de politiek') + kp.map(k => `<p style="margin:0 0 4px"><span style="font-size:11px;color:#777">${esc(k.richting || '')}</span><br>${k.url ? `<a href="${esc(k.url)}" style="color:${G};font-weight:bold">${esc(k.wat)}</a>` : `<b>${esc(k.wat)}</b>`}</p><ul style="padding-left:18px;margin:0 0 4px">${(k.media || []).slice(0, 2).map(m => li(m.titel, m.url, esc(m.bron) + (m.invalshoek ? ' · invalshoek: ' + esc(m.invalshoek) : ''))).join('')}</ul>${k.nietInKoppen ? `<p style="margin:0 0 14px;color:#666;font-size:12px"><b>Niet in de koppen:</b> ${esc(k.nietInKoppen)}</p>` : ''}`).join(''));
   const spAl = (db.spanningen || []).filter(x => gezien.has('u:s:' + x.titel)).length, sp = (db.spanningen || []).filter(x => raakt(x.goals, x.inst) && !gezien.has('u:s:' + x.titel));
-  if (sp.length) dl.push(kop('Spanningen in het nieuws', 'botsende doelen') + `<ul style="padding-left:18px;margin:0">${sp.slice(0, 3).map(x => li(x.titel, (x.goals[0] ? `${SITE}/doel/${encodeURIComponent(x.goals[0])}/` : `${SITE}/#/weekanalyse?week=${w}`), esc(x.waarom))).join('')}</ul>${spAl ? `<p style="margin:4px 0 0;color:#666;font-size:12px;font-style:italic">Nog ${spAl} ${spAl === 1 ? 'spanning staat' : 'spanningen staan'} in deel 2 bij wat jij volgt.</p>` : ''}`);
+  if (sp.length) dl.push(kop('Spanningen in het nieuws', 'botsende doelen') + `<ul style="padding-left:18px;margin:0">${sp.slice(0, 3).map(x => li(x.titel, (x.goals[0] ? `${SITE}/doel/${encodeURIComponent(x.goals[0])}/` : `${SITE}/#/weekanalyse?week=${w}`), esc(x.waarom))).join('')}</ul>${spAl ? `<p style="margin:4px 0 0;color:#666;font-size:12px;font-style:italic">Nog ${spAl} ${spAl === 1 ? 'spanning staat' : 'spanningen staan'} hierboven bij wat jij volgt.</p>` : ''}`);
   const cijf = db.telling ? `<p style="margin:0 0 12px;font-size:13px;color:#444">We lazen deze week ${db.telling.gescand} nieuwsberichten, waarvan ${db.telling.energie} over energie en klimaat. In de politiek waren er ${wk.items.length} Kamerstukken, moties en besluiten.</p>` : '';
   const kern = (wk.kernpunten || []).length ? `<ul style="padding-left:18px">${wk.kernpunten.slice(0, 3).map(k => `<li style="margin:0 0 6px">${esc(typeof k === 'string' ? k : k.tekst || k.titel)}</li>`).join('')}</ul>`
     : (wk.analyse ? `<p>${esc(String(wk.analyse).split('\n')[0])}</p>` : '');
@@ -288,14 +288,14 @@ function mailHtml(w, wk, namen, a, uitlink) {
 <tr><td class="kop" style="background:${G};padding:18px 24px"><span style="color:${GEEL};font:bold 13px Arial;letter-spacing:.08em">BELEIDSCHECKER · WEEKANALYSE</span><br><span class="titel" style="color:#fff;font:bold 22px Georgia,serif">Week ${weeknr(w)}: energie- en klimaatbeleid</span></td></tr>
 <tr><td class="in" style="padding:20px 24px">
 ${chips}
-${algemeen ? `${deelKop(1, 'De week in het algemeen', 'Het totaalbeeld van media en politiek, voor iedereen gelijk')}
-${kern ? `<h2 style="font:bold 18px Georgia,serif;color:${G};margin:12px 0 8px">In het kort</h2>${kern}` : ''}
-${cijf}${dl.join('\n')}` : ''}
-${deelKop(algemeen ? 2 : 1, 'Wat jij volgt', 'Eerst je regelingen, dan je beleidsdoelen, dan je onderwerpen. Elk bericht staat er maar één keer in.')}
+${deelKop(1, 'Wat jij volgt', 'Eerst je regelingen, dan je beleidsdoelen, dan je onderwerpen. Elk bericht staat er maar één keer in.')}
 ${jouwKort}
 ${sub('Jouw regelingen', delen.regeling.length, 'regeling')}${delen.regeling.join('\n')}
 ${sub('Jouw beleidsdoelen', delen.beleidsdoel.length, 'doel')}${delen.beleidsdoel.join('\n')}
 ${sub('Jouw onderwerpen', delen.onderwerp.length, 'onderwerp')}${delen.onderwerp.join('\n')}
+${algemeen ? `${deelKop(2, 'De week in het algemeen', 'Het totaalbeeld van alle media en politiek over energie en klimaat')}
+${kern ? `<h2 style="font:bold 18px Georgia,serif;color:${G};margin:12px 0 8px">In het kort</h2>${kern}` : ''}
+${cijf}${dl.join('\n')}` : ''}
 ${leeg.length ? `<p style="margin:20px 0 0;color:#666;font-size:13px">Deze week geen nieuws of politiek over: ${leeg.map(esc).join(', ')}.</p>` : ''}
 <p style="margin:28px 0 0;text-align:center"><a href="${SITE}/#/weekanalyse?week=${w}" class="knop" style="background:${G};color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-bottom:3px solid ${GEEL}">Bekijk de hele weekanalyse</a></p>
 </td></tr>

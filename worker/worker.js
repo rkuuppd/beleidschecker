@@ -117,7 +117,7 @@ const bevestigHtml = () => `<!doctype html><html lang="nl"><head><meta charset="
 </td></tr>
 <tr><td style="padding:0 36px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f8f3;border-left:4px solid ${G};border-radius:4px"><tr><td style="padding:16px 20px;font-size:15px;line-height:1.6">
-<p style="margin:0 0 8px;font:bold 17px Georgia,serif;color:${G}">Wat je elke vrijdag krijgt</p>
+<p style="margin:0 0 8px;font:bold 17px Georgia,serif;color:${G}">Wat je elke week krijgt, op de dag die je koos</p>
 <p style="margin:0 0 6px"><span style="color:${G}">&#9632;</span> <b>Wat jij volgt:</b> per onderwerp en regeling wat er in de politiek gebeurde en wat de media schreven</p>
 <p style="margin:0 0 6px"><span style="color:${BLAUW}">&#9632;</span> <b>De week in het algemeen:</b> waar het energienieuws over ging, met cijfers en grafieken</p>
 <p style="margin:0"><span style="color:#b8860b">&#9632;</span> <b>Wat eraan komt:</b> debatten, besluiten en openstaande toezeggingen</p>

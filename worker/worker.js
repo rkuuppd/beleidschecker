@@ -46,10 +46,11 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     if (pad === '/uitschrijven') return uitschrijven(req, u, env);
     if (pad === '/duim') return duim(u, env);
-    if (pad === '/mail-voorbeeld' || pad === '/mail-instellen' || pad === '/mail-telling') { // beheer, in de browser met ?sleutel=<ADMIN>
+    if (pad === '/mail-voorbeeld' || pad === '/mail-instellen' || pad === '/mail-telling' || pad === '/mail-bevestiging') { // beheer, in de browser met ?sleutel=<ADMIN>
       if (!env.ADMIN || u.searchParams.get('sleutel') !== env.ADMIN) return tekst('nee', 403);
       if (pad === '/mail-instellen') return tekst(await instellen(env));
       if (pad === '/mail-telling') return tekst(await telling(env));
+      if (pad === '/mail-bevestiging') return tekst('bevestigingsmail bijgewerkt: ' + await bevestigZetten(env));
       const voork = { ONDERWERPEN: u.searchParams.get('onderwerpen') || '', DOELEN: u.searchParams.get('doelen') || '', REGELINGEN: u.searchParams.get('regelingen') || '' };
       return tekst(await weekmail(env, voork));
     }
@@ -69,8 +70,9 @@ async function inschrijven(p, env, cors) {
   const attributes = { ONDERWERPEN: schoon(p.onderwerpen, /^[a-z]{2,15}$/, 7).split(',').filter(x => OND[x]).join(','),
     DOELEN: schoon(p.doelen, /^[a-z0-9:_-]{2,80}$/, 30), REGELINGEN: schoon(p.regelingen, /^i:[a-z0-9-]{2,80}$/, 40), THEMAS: schoon(p.themas, /^[a-z0-9-]{2,60}(\/[a-z0-9-]{2,60}){0,3}$/, 25), ALGEMEEN: p.algemeen === false || p.algemeen === 'nee' ? 'nee' : 'ja' };
   for (const v of ['THEMAS', 'ALGEMEEN']) await brevo(env, '/contacts/attributes/normal/' + v, { type: 'text' }); // bestaat het veld al, dan geeft Brevo een fout die we negeren
+  if (!bevestigBijgewerkt) { try { await bevestigZetten(env); } catch {} }
   const r = await brevo(env, '/contacts/doubleOptinConfirmation', {
-    email, attributes, includeListIds: [+env.BREVO_LIST], templateId: +env.BREVO_DOI, redirectionUrl: SITE + '/#/weekanalyse?ingeschreven=1' });
+    email, attributes, includeListIds: [+env.BREVO_LIST], templateId: +env.BREVO_DOI, redirectionUrl: SITE + '/bevestigd/' });
   if (r.ok) return Response.json({ ok: true }, { headers: cors });
   let m = ''; try { m = (await r.json()).message || ''; } catch {}
   return Response.json({ fout: `Inschrijven lukte niet (${r.status}). ${m}`.slice(0, 160) }, { status: 502, headers: cors });
@@ -102,12 +104,39 @@ async function uitschrijven(req, u, env) {
     : pagina('<h2>Dat lukte niet</h2><p>Probeer het later nog eens of gebruik de feedbackknop op de site.</p>', 502);
 }
 
+const bevestigHtml = () => `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#eef2ec">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#eef2ec"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="620" cellpadding="0" cellspacing="0" style="width:100%;max-width:620px;background:#ffffff;border-radius:10px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1d2b22">
+<tr><td><img src="${SITE}/mail/banner.jpg" width="620" alt="Beleidschecker weekanalyse" style="display:block;width:100%;height:auto;border:0"></td></tr>
+<tr><td style="padding:32px 36px 8px">
+<p style="margin:0 0 6px;font:bold 12px Arial;letter-spacing:.12em;color:#5b6b62">NOG ÉÉN STAP</p>
+<h1 style="margin:0 0 14px;font:bold 28px/1.25 Georgia,serif;color:${G}">Bevestig je inschrijving</h1>
+<p style="margin:0 0 22px;font-size:17px;line-height:1.6">Je hebt je op beleidschecker.nl aangemeld voor de wekelijkse <b>weekanalyse energie- en klimaatbeleid</b>. Klik op de knop om je inschrijving te bevestigen.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 26px"><tr><td bgcolor="${GEEL}" style="background:${GEEL};border-radius:8px;border:1px solid #e0b000">
+<a href="{{ doubleoptin }}" target="_blank" style="display:inline-block;padding:16px 30px;font:bold 18px Arial,Helvetica,sans-serif;color:#14281d;text-decoration:none;border-radius:8px"><span style="color:#14281d">Ja, stuur mij de weekanalyse &rsaquo;</span></a></td></tr></table>
+</td></tr>
+<tr><td style="padding:0 36px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f8f3;border-left:4px solid ${G};border-radius:4px"><tr><td style="padding:16px 20px;font-size:15px;line-height:1.6">
+<p style="margin:0 0 8px;font:bold 17px Georgia,serif;color:${G}">Wat je elke vrijdag krijgt</p>
+<p style="margin:0 0 6px"><span style="color:${G}">&#9632;</span> <b>Wat jij volgt:</b> per onderwerp en regeling wat er in de politiek gebeurde en wat de media schreven</p>
+<p style="margin:0 0 6px"><span style="color:${BLAUW}">&#9632;</span> <b>De week in het algemeen:</b> waar het energienieuws over ging, met cijfers en grafieken</p>
+<p style="margin:0"><span style="color:#b8860b">&#9632;</span> <b>Wat eraan komt:</b> debatten, besluiten en openstaande toezeggingen</p>
+</td></tr></table></td></tr>
+<tr><td style="padding:22px 36px 30px;font-size:13px;line-height:1.6;color:#666">Deed je dit niet zelf? Dan hoef je niets te doen; zonder bevestiging krijg je geen mail.<br>We bewaren alleen je e-mailadres en je keuzes, bij Brevo in de EU. Uitschrijven kan onderaan elke mail.</td></tr>
+<tr><td style="background:${G};padding:14px 36px;font-size:13px;color:#cfe3d6">Beleidschecker &middot; <a href="${SITE}" style="color:#ffffff;text-decoration:none">beleidschecker.nl</a></td></tr>
+</table></td></tr></table></body></html>`;
+let bevestigBijgewerkt = false;
+async function bevestigZetten(env) { // houdt de Brevo-bevestigingsmail gelijk aan bevestigHtml(); een keer per worker-start
+  const r = await brevo(env, '/smtp/templates/' + env.BREVO_DOI, { subject: 'Bevestig je inschrijving voor de weekanalyse', htmlContent: bevestigHtml(), sender: { name: 'Beleidschecker', email: env.MAIL_FROM }, isActive: true }, 'PUT');
+  bevestigBijgewerkt = r.ok; return r.status;
+}
+
 async function instellen(env) {
   const uit = [];
   for (const a of ['ONDERWERPEN', 'DOELEN', 'REGELINGEN', 'THEMAS', 'ALGEMEEN']) { const r = await brevo(env, `/contacts/attributes/normal/${a}`, { type: 'text' }); uit.push(`veld ${a}: ${r.status}`); }
   const f = await (await brevo(env, '/contacts/folders', { name: 'Beleidschecker' })).json();
   const l = await (await brevo(env, '/contacts/lists', { name: 'Weekanalyse', folderId: f.id })).json();
-  const html = `<div style="font:15px/1.5 Arial,sans-serif;max-width:560px"><h2 style="color:${G}">Bevestig je inschrijving</h2><p>Je hebt je op beleidschecker.nl ingeschreven voor de wekelijkse weekanalyse energie- en klimaatbeleid. Klik op de knop om dat te bevestigen. Deed je dit niet? Dan hoef je niets te doen.</p><p><a href="{{ doubleoptin }}" style="background:${G};color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-bottom:3px solid ${GEEL}">Ja, stuur mij de weekanalyse</a></p><p style="color:#666;font-size:12px">We bewaren alleen je e-mailadres en je gekozen onderwerpen, doelen en regelingen, bij Brevo (EU). Uitschrijven kan onderaan elke mail.</p></div>`;
+  const html = bevestigHtml(), _oud = `<div style="font:15px/1.5 Arial,sans-serif;max-width:560px"><h2 style="color:${G}">Bevestig je inschrijving</h2><p>Je hebt je op beleidschecker.nl ingeschreven voor de wekelijkse weekanalyse energie- en klimaatbeleid. Klik op de knop om dat te bevestigen. Deed je dit niet? Dan hoef je niets te doen.</p><p><a href="{{ doubleoptin }}" style="background:${G};color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-bottom:3px solid ${GEEL}">Ja, stuur mij de weekanalyse</a></p><p style="color:#666;font-size:12px">We bewaren alleen je e-mailadres en je gekozen onderwerpen, doelen en regelingen, bij Brevo (EU). Uitschrijven kan onderaan elke mail.</p></div>`;
   const t = await (await brevo(env, '/smtp/templates', { templateName: 'Bevestiging weekanalyse', subject: 'Bevestig je inschrijving voor de weekanalyse',
     sender: { name: 'Beleidschecker', email: env.MAIL_FROM }, htmlContent: html, isActive: true, tag: 'optin' })).json();
   uit.push(`\nBREVO_LIST = ${l.id ?? JSON.stringify(l)}`, `BREVO_DOI = ${t.id ?? JSON.stringify(t)}`, '\nZet deze twee als variabelen (Text) in Cloudflare.');

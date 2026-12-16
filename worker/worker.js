@@ -65,8 +65,8 @@ async function inschrijven(p, env, cors) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return Response.json({ fout: 'Vul een geldig e-mailadres in.' }, { status: 400, headers: cors });
   const schoon = (a, rx, n) => (Array.isArray(a) ? a : []).map(String).filter(x => rx.test(x)).slice(0, n).join(',');
   const attributes = { ONDERWERPEN: schoon(p.onderwerpen, /^[a-z]{2,15}$/, 7).split(',').filter(x => OND[x]).join(','),
-    DOELEN: schoon(p.doelen, /^[a-z0-9:_-]{2,80}$/, 30), REGELINGEN: schoon(p.regelingen, /^i:[a-z0-9-]{2,80}$/, 40), THEMAS: schoon(p.themas, /^[a-z0-9-]{2,60}(\/[a-z0-9-]{2,60}){0,3}$/, 25) };
-  await brevo(env, '/contacts/attributes/normal/THEMAS', { type: 'text' }); // bestaat het veld al, dan geeft Brevo een fout die we negeren
+    DOELEN: schoon(p.doelen, /^[a-z0-9:_-]{2,80}$/, 30), REGELINGEN: schoon(p.regelingen, /^i:[a-z0-9-]{2,80}$/, 40), THEMAS: schoon(p.themas, /^[a-z0-9-]{2,60}(\/[a-z0-9-]{2,60}){0,3}$/, 25), ALGEMEEN: p.algemeen === false || p.algemeen === 'nee' ? 'nee' : 'ja' };
+  for (const v of ['THEMAS', 'ALGEMEEN']) await brevo(env, '/contacts/attributes/normal/' + v, { type: 'text' }); // bestaat het veld al, dan geeft Brevo een fout die we negeren
   const r = await brevo(env, '/contacts/doubleOptinConfirmation', {
     email, attributes, includeListIds: [+env.BREVO_LIST], templateId: +env.BREVO_DOI, redirectionUrl: SITE + '/#/weekanalyse?ingeschreven=1' });
   if (r.ok) return Response.json({ ok: true }, { headers: cors });
@@ -86,7 +86,7 @@ async function uitschrijven(req, u, env) {
 
 async function instellen(env) {
   const uit = [];
-  for (const a of ['ONDERWERPEN', 'DOELEN', 'REGELINGEN', 'THEMAS']) { const r = await brevo(env, `/contacts/attributes/normal/${a}`, { type: 'text' }); uit.push(`veld ${a}: ${r.status}`); }
+  for (const a of ['ONDERWERPEN', 'DOELEN', 'REGELINGEN', 'THEMAS', 'ALGEMEEN']) { const r = await brevo(env, `/contacts/attributes/normal/${a}`, { type: 'text' }); uit.push(`veld ${a}: ${r.status}`); }
   const f = await (await brevo(env, '/contacts/folders', { name: 'Beleidschecker' })).json();
   const l = await (await brevo(env, '/contacts/lists', { name: 'Weekanalyse', folderId: f.id })).json();
   const html = `<div style="font:15px/1.5 Arial,sans-serif;max-width:560px"><h2 style="color:${G}">Bevestig je inschrijving</h2><p>Je hebt je op beleidschecker.nl ingeschreven voor de wekelijkse weekanalyse energie- en klimaatbeleid. Klik op de knop om dat te bevestigen. Deed je dit niet? Dan hoef je niets te doen.</p><p><a href="{{ doubleoptin }}" style="background:${G};color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-bottom:3px solid ${GEEL}">Ja, stuur mij de weekanalyse</a></p><p style="color:#666;font-size:12px">We bewaren alleen je e-mailadres en je gekozen onderwerpen, doelen en regelingen, bij Brevo (EU). Uitschrijven kan onderaan elke mail.</p></div>`;
@@ -107,7 +107,7 @@ async function abonnees(env) {
 }
 
 async function telling(env) { // alleen aantallen naar de (prive) feedback-repo, nooit adressen
-  const ab = await abonnees(env), tel = { abonnees: ab.length, onderwerpen: {}, themas: {}, doelen: {}, regelingen: {} };
+  const ab = await abonnees(env), tel = { abonnees: ab.length, alleenEigen: ab.filter(c => c.attributes?.ALGEMEEN === 'nee').length, onderwerpen: {}, themas: {}, doelen: {}, regelingen: {} };
   for (const c of ab) for (const [k, a] of [['onderwerpen', 'ONDERWERPEN'], ['themas', 'THEMAS'], ['doelen', 'DOELEN'], ['regelingen', 'REGELINGEN']])
     for (const x of lijst(c.attributes?.[a])) tel[k][x] = (tel[k][x] || 0) + 1;
   const gh = (pad, body, method = 'GET') => fetch(`https://api.github.com/repos/${env.GH_REPO}${pad}`, { method,
@@ -162,6 +162,22 @@ function mailHtml(w, wk, namen, a, uitlink) {
   const sl = x => 'u:' + (x.url || x.titel || '');
   const ontdubbel = (lijstje, waar) => { const uit = [], al = new Set(); for (const x of lijstje) { const k = sl(x); if (gezien.has(k)) al.add(gezien.get(k)); else uit.push(x); } return [uit, [...al]]; };
   const anker = n => 'b-' + String(n).normalize('NFKD').replace(/[^\w]+/g, '-').toLowerCase().slice(0, 50);
+  const stat = [];
+  const TYPN = { landelijk: 'landelijke media', regionaal: 'regionale media', vakmedia: 'vakmedia', opinie: 'opiniestukken' };
+  const autoAnalyse = (naam, nMed, m, med, p, sp) => {
+    if (!nMed && !p.length) return '';
+    const z = [];
+    if (nMed) {
+      const tot = ((wk.dashboard || {}).telling || {}).energie;
+      z.push(`Deze week ${nMed} ${nMed === 1 ? 'mediabericht' : 'mediaberichten'}${m.bronnen ? ` in ${m.bronnen} verschillende media` : ''}${tot ? `, ${Math.max(1, Math.round(100 * nMed / tot))}% van al het energienieuws` : ''}.`);
+      const pt = Object.entries(m.perType && Object.keys(m.perType).length ? m.perType : med.reduce((o, x) => (x.type && (o[x.type] = (o[x.type] || 0) + 1), o), {})).filter(([k]) => TYPN[k]).sort((a, b) => b[1] - a[1]);
+      if (pt.length) z.push(`Vooral in ${TYPN[pt[0][0]]} (${pt[0][1]})${pt[1] ? `, daarna ${TYPN[pt[1][0]]} (${pt[1][1]})` : ''}.`);
+    }
+    const so = [...new Set(p.map(x => (SOORT[x.soort] || x.soort || '').toLowerCase()).filter(Boolean))];
+    z.push(p.length ? `In de politiek ${p.length} ${p.length === 1 ? 'stuk' : 'stukken'} (${so.join(', ')}).` : 'In de politiek gebeurde er deze week niets over.');
+    z.push(nMed && !p.length ? 'Het leeft dus in de media, maar (nog) niet in Den Haag.' : !nMed && p.length ? 'De politiek was ermee bezig, maar de media pakten het niet op.' : 'Media en politiek waren er allebei mee bezig.');
+    return z.join(' ');
+  };
   const blok = (soort, naam, m, med0, p0, sp0, q, verderTekst) => {
     const [med1, al1] = ontdubbel(med0, naam), [p1, al2] = ontdubbel(p0, naam), [sp1, al3] = ontdubbel(sp0.map(x => ({ ...x, url: 's:' + x.titel })), naam);
     const med = med1.slice(0, 3), p = p1.slice(0, 3), sp = sp1.slice(0, 1);
@@ -173,7 +189,9 @@ function mailHtml(w, wk, namen, a, uitlink) {
     const ul = (l, kl, f) => `<ul style="padding-left:16px;margin:0">${l.map(x => `<li style="margin:0 0 4px;font-size:14px">${x.url ? `<a href="${esc(x.url)}" style="color:${kl}">${esc(x.titel)}</a>` : esc(x.titel)} <span style="color:#888;font-size:12px">${f(x)}</span></li>`).join('')}</ul>`;
     const kort = t => { t = String(t || ''); return t.length > 140 ? t.slice(0, 137).replace(/\s\S*$/, '') + '…' : t; };
     let h = `<a name="${anker(naam)}" id="${anker(naam)}"></a><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 0;border:1px solid #dfe5e0;border-top:4px solid ${G}"><tr><td style="padding:14px 16px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td width="44" style="vertical-align:top;padding-right:12px">${ico(soort === 'beleidsdoel' ? 'doel' : soort, 40)}</td><td style="vertical-align:top"><span style="color:#777;font:bold 10px Arial;letter-spacing:.1em">${soort.toUpperCase()}</span><br><span style="color:${G};font:bold 17px Georgia,serif">${esc(naam)}</span><br><span style="font-size:12px;color:#555"><span style="color:${BLAUW}">&#9632;</span> ${nMed} in de media &nbsp; <span style="color:${G}">&#9632;</span> ${nPol} in de politiek${sp1.length ? ` &nbsp; ${sp1.length} ${sp1.length === 1 ? 'spanning' : 'spanningen'}` : ''}</span>${balk}</td></tr></table>`;
-    if (m.duiding) h += `<p style="margin:10px 0 0;font-size:14px">${esc(m.duiding)}</p>`;
+    const an = m.duiding || autoAnalyse(naam, nMed, m, med1, p1, sp1);
+    if (an) h += sectie(m.duiding ? 'MEDIA-ANALYSE' : 'MEDIA-ANALYSE IN CIJFERS', '#333', `<p style="margin:0;font-size:14px;line-height:1.55;background:#f6f8f3;padding:8px 12px">${esc(an)}</p>`, 'week');
+    stat.push([naam, nMed, nPol]);
     if (med.length) h += sectie('IN DE MEDIA', BLAUW, ul(med, BLAUW, x => esc(x.bron)), 'media');
     if (p.length) h += sectie('IN DE POLITIEK', G, ul(p, G, x => esc(SOORT[x.soort] || x.soort)), 'politiek');
     if (sp.length) h += sectie('SPANNING', '#555', `<p style="margin:0;font-size:14px">${esc(sp[0].titel)}<br><span style="color:#666;font-size:12px">${esc(kort(sp[0].waarom))}</span></p>`);
@@ -197,7 +215,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
     const b = namen.boom[t], gs = new Set(b.doelen), raak = g => (g || []).some(x => gs.has(x));
     const p = wk.items.filter(x => raak(x.doelen)).slice(0, 8);
     const med = [...wk.nieuws.filter(x => raak(x.goals)), ...b.doelen.flatMap(g => ((wk.doelen || {})[g] || {}).berichten || [])].slice(0, 8);
-    blok('onderwerp', b.naam, {}, med, p, SPAN.filter(x => raak(x.goals)).slice(0, 3), 'onderwerp=' + encodeURIComponent(t.split('/')[0]), 'Alles over ' + b.naam.toLowerCase() + ' op de site');
+    blok('onderwerp', b.naam, { duiding: (wk.duidingThema || {})[t] }, med, p, SPAN.filter(x => raak(x.goals)).slice(0, 3), 'onderwerp=' + encodeURIComponent(t.split('/')[0]), 'Alles over ' + b.naam.toLowerCase() + ' op de site');
   }
   for (const o of O) {
     const p = wk.items.filter(x => (x.onderwerpen || []).includes(o)).slice(0, 8), med = wk.nieuws.filter(x => (x.onderwerpen || []).includes(o)).slice(0, 6);
@@ -209,6 +227,9 @@ function mailHtml(w, wk, namen, a, uitlink) {
     ...T.map(t => ['onderwerp', namen.boom[t].naam]), ...O0.map(o => ['onderwerp', OND[o]])];
   const chips = volg.length ? `<p style="margin:0 0 4px;color:#555;font-size:13px">Jij volgt:</p><p style="margin:0 0 14px;line-height:2.1">${volg.map(([s, n]) => `<a href="#${anker(n)}" style="border:1px solid #cfd8d2;color:${G};border-radius:3px;padding:2px 8px;margin-right:4px;font-size:12px;white-space:nowrap;text-decoration:none">${esc(n)} &darr;</a>`).join(' ')}</p>`
     : `<p style="margin:0 0 14px;color:#555;font-size:13px">Je volgt nog niets specifieks, dus je krijgt alle onderwerpen. Kies regelingen, doelen of onderwerpen via de knop Mail op de site.</p>`;
+  const algemeen = a.ALGEMEEN !== 'nee' || niets;
+  const jouwKort = (() => { const sm = stat.reduce((t, x) => t + x[1], 0), sp2 = stat.reduce((t, x) => t + x[2], 0), top = [...stat].sort((x, y) => y[1] + y[2] - x[1] - x[2])[0], stil = stat.filter(x => !x[1] && !x[2]).map(x => x[0]);
+    return stat.length ? `<p style="margin:12px 0 0;font-size:14px;line-height:1.55;background:#f6f8f3;border-left:4px solid ${GEEL};padding:10px 14px"><b>Jouw week in het kort.</b> Over wat jij volgt verschenen ${sm} mediaberichten en ${sp2} politieke stukken.${top && (top[1] || top[2]) ? ` De meeste aandacht ging naar ${esc(top[0])} (${top[1]} in de media, ${top[2]} in de politiek).` : ''}${stil.length ? ` Stil bleef het rond ${stil.map(esc).join(', ')}.` : ''}</p>` : ''; })();
   const deelKop = (n, t, sub) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:30px 0 4px"><tr><td style="border-top:4px solid ${G};padding-top:10px"><span style="color:${G};font:bold 12px Arial;letter-spacing:.08em">DEEL ${n}</span><br><span style="color:${G};font:bold 22px Georgia,serif">${t}</span><br><span style="color:#666;font-size:13px">${sub}</span></td></tr></table>`;
   const sub = (t, n, ic) => n ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 0"><tr><td style="padding-right:8px">${ico(ic, 24)}</td><td style="color:${G};font:bold 14px Arial;letter-spacing:.06em">${t.toUpperCase()} (${n})</td></tr></table>` : '';
   // Dashboard: zelfde cijfers als de Weekanalyse, gefilterd op wat de abonnee volgt
@@ -267,10 +288,11 @@ function mailHtml(w, wk, namen, a, uitlink) {
 <tr><td class="kop" style="background:${G};padding:18px 24px"><span style="color:${GEEL};font:bold 13px Arial;letter-spacing:.08em">BELEIDSCHECKER · WEEKANALYSE</span><br><span class="titel" style="color:#fff;font:bold 22px Georgia,serif">Week ${weeknr(w)}: energie- en klimaatbeleid</span></td></tr>
 <tr><td class="in" style="padding:20px 24px">
 ${chips}
-${deelKop(1, 'De week in het algemeen', 'Het totaalbeeld van media en politiek, voor iedereen gelijk')}
+${algemeen ? `${deelKop(1, 'De week in het algemeen', 'Het totaalbeeld van media en politiek, voor iedereen gelijk')}
 ${kern ? `<h2 style="font:bold 18px Georgia,serif;color:${G};margin:12px 0 8px">In het kort</h2>${kern}` : ''}
-${cijf}${dl.join('\n')}
-${deelKop(2, 'Wat jij volgt', 'Eerst je regelingen, dan je beleidsdoelen, dan je onderwerpen. Elk bericht staat er maar één keer in.')}
+${cijf}${dl.join('\n')}` : ''}
+${deelKop(algemeen ? 2 : 1, 'Wat jij volgt', 'Eerst je regelingen, dan je beleidsdoelen, dan je onderwerpen. Elk bericht staat er maar één keer in.')}
+${jouwKort}
 ${sub('Jouw regelingen', delen.regeling.length, 'regeling')}${delen.regeling.join('\n')}
 ${sub('Jouw beleidsdoelen', delen.beleidsdoel.length, 'doel')}${delen.beleidsdoel.join('\n')}
 ${sub('Jouw onderwerpen', delen.onderwerp.length, 'onderwerp')}${delen.onderwerp.join('\n')}

@@ -177,7 +177,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
     const pil = l => { const k = { zwaar: [G, GEEL], middel: [GEEL, '#222'], licht: ['#e4e4e4', '#444'] }[l] || ['#e4e4e4', '#444']; return l ? `<span style="background:${k[0]};color:${k[1]};border-radius:9px;padding:1px 8px;font-size:11px;font-weight:bold">${esc(l)}</span>` : ''; };
     const trend = t => t.vorige == null ? '<span style="color:#777;font-size:11px">nieuw</span>' : t.score > t.vorige * 1.2 ? '<span style="color:#1a7f37">&#9650;</span>' : t.score < t.vorige * 0.8 ? '<span style="color:#b3261e">&#9660;</span>' : '<span style="color:#999">&#9654;</span>';
     dl.push(kop('Waar ging het nieuws over', alles ? 'alle onderwerpen' : 'jouw onderwerpen') + `<p style="margin:0 0 8px;color:#666;font-size:12px">Balk = aandacht (hoe vaak en hoe breed, alleen media). Label = zwaarte (duur, politiek, gevolgen, verdieping). Pijl = t.o.v. vorige week.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px">` +
-      th.map(t => `<tr><td style="padding:6px 8px 0 0;width:34%;vertical-align:top"><b>${esc(t.thema)}</b></td><td style="padding:8px 6px 0 0;width:42%;vertical-align:top"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#e8ede4;height:10px"><div style="width:${Math.max(4, Math.round(100 * t.score / max))}%;height:10px;background:linear-gradient(90deg,${G},${GEEL});background-color:${G}"></div></td></tr></table></td><td style="padding:6px 0 0;white-space:nowrap;vertical-align:top;text-align:right">${t.score} ${trend(t)} ${pil(t.zwaarteLabel)}</td></tr>
+      th.map(t => `<tr class="rij"><td style="padding:6px 8px 0 0;width:34%;vertical-align:top"><b>${esc(t.thema)}</b></td><td class="bar" style="padding:8px 6px 0 0;width:42%;vertical-align:top"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#e8ede4;height:10px"><div style="width:${Math.max(4, Math.round(100 * t.score / max))}%;height:10px;background:linear-gradient(90deg,${G},${GEEL});background-color:${G}"></div></td></tr></table></td><td style="padding:6px 0 0;white-space:nowrap;vertical-align:top;text-align:right">${t.score} ${trend(t)} ${pil(t.zwaarteLabel)}</td></tr>
 <tr><td colspan="3" style="padding:2px 0 6px;color:#666;font-size:12px;border-bottom:1px solid #eee">${t.berichten} berichten in ${t.media} media${t.afzenders ? ` (+${t.afzenders} van organisaties)` : ''} · toon: ${esc(t.toon || 'neutraal')}${(t.stemmen || []).length ? ' · aan het woord: ' + esc(t.stemmen.join(', ')) : ''}${t.verhaal ? `<br>Belangrijkste verhaal: <a href="${esc(t.verhaal.url)}" style="color:${G}">${esc(t.verhaal.titel)}</a> (${esc(t.verhaal.bron)})` : ''}</td></tr>`).join('') + '</table>');
     const radar = th.filter(t => t.onderDeRadar);
     if (radar.length) dl.push(`<p style="margin:12px 0 0;background:#fff8dc;padding:8px 12px;font-size:13px"><b>Onder de radar:</b> ${radar.map(t => esc(t.thema)).join(', ')}. Veel aandacht in vakmedia en bij organisaties, nog weinig in landelijke media.</p>`);
@@ -186,7 +186,7 @@ function mailHtml(w, wk, namen, a, uitlink) {
   if (pm.length) {
     const bar = (v, kl) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#eef0ec;height:8px"><div style="width:${Math.max(2, v)}%;height:8px;background:${kl}"></div></td></tr></table>`;
     dl.push(kop('Politiek vs. media', 'aandeel deze week') + `<p style="margin:0 0 8px;color:#666;font-size:12px"><span style="color:${G}">&#9632;</span> aandeel van de politieke stukken &nbsp; <span style="color:${BLAUW}">&#9632;</span> aandeel van de media-aandacht</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px">` +
-      pm.map(x => `<tr><td style="padding:6px 8px 6px 0;width:34%;vertical-align:top;border-bottom:1px solid #eee"><b>${esc(OND[x.onderwerp] || x.onderwerp)}</b><br><span style="font-size:11px;color:${x.label === 'in balans' ? '#777' : '#b35c00'}">${esc(x.label)}</span></td><td style="padding:6px 0;vertical-align:top;border-bottom:1px solid #eee">${bar(x.politiek, G)}<div style="height:4px"></div>${bar(x.media, BLAUW)}</td><td style="padding:6px 0 6px 8px;width:16%;vertical-align:top;font-size:12px;color:#555;white-space:nowrap;border-bottom:1px solid #eee">${x.politiek}% / ${x.media}%</td></tr>`).join('') + '</table>');
+      pm.map(x => `<tr class="rij"><td style="padding:6px 8px 6px 0;width:34%;vertical-align:top;border-bottom:1px solid #eee"><b>${esc(OND[x.onderwerp] || x.onderwerp)}</b><br><span style="font-size:11px;color:${x.label === 'in balans' ? '#777' : '#b35c00'}">${esc(x.label)}</span></td><td style="padding:6px 0;vertical-align:top;border-bottom:1px solid #eee">${bar(x.politiek, G)}<div style="height:4px"></div>${bar(x.media, BLAUW)}</td><td style="padding:6px 0 6px 8px;width:16%;vertical-align:top;font-size:12px;color:#555;white-space:nowrap;border-bottom:1px solid #eee">${x.politiek}% / ${x.media}%</td></tr>`).join('') + '</table>');
   }
   const kp = (db.koppels || []).filter(k => raakt(k.goals));
   if (kp.length) dl.push(kop('Hoe reageerde het nieuws op de politiek') + kp.map(k => `<p style="margin:0 0 4px"><span style="font-size:11px;color:#777">${esc(k.richting || '')}</span><br>${k.url ? `<a href="${esc(k.url)}" style="color:${G};font-weight:bold">${esc(k.wat)}</a>` : `<b>${esc(k.wat)}</b>`}</p><ul style="padding-left:18px;margin:0 0 4px">${(k.media || []).map(m => li(m.titel, m.url, esc(m.bron) + (m.invalshoek ? ' · invalshoek: ' + esc(m.invalshoek) : ''))).join('')}</ul>${k.nietInKoppen ? `<p style="margin:0 0 14px;color:#666;font-size:12px"><b>Niet in de koppen:</b> ${esc(k.nietInKoppen)}</p>` : ''}`).join(''));
@@ -196,18 +196,33 @@ function mailHtml(w, wk, namen, a, uitlink) {
   const cijf = db.telling ? `<p style="margin:0 0 12px;font-size:13px;color:#444">Deze week ${db.telling.gescand} berichten gescand, waarvan ${db.telling.energie} over energie en klimaat, plus ${wk.items.length} politieke stukken.</p>` : '';
   const kern = (wk.kernpunten || []).length ? `<ul style="padding-left:18px">${wk.kernpunten.map(k => `<li style="margin:0 0 6px">${esc(typeof k === 'string' ? k : k.tekst || k.titel)}</li>`).join('')}</ul>`
     : (wk.analyse ? `<p>${esc(String(wk.analyse).split('\n')[0])}</p>` : '');
-  return `<!doctype html><html lang="nl"><body style="margin:0;background:#f3f1ea"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:16px">
-<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fff;font:15px/1.5 Arial,sans-serif;color:#222">
-<tr><td style="background:${G};padding:18px 24px"><span style="color:${GEEL};font:bold 13px Arial;letter-spacing:.08em">BELEIDSCHECKER · WEEKANALYSE</span><br><span style="color:#fff;font:bold 22px Georgia,serif">Week ${weeknr(w)}: energie- en klimaatbeleid</span></td></tr>
-<tr><td style="padding:20px 24px">
+  return `<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light">
+<style>
+.wrap{max-width:680px!important}
+@media (max-width:620px){
+ .buiten{padding:0!important}
+ .wrap{width:100%!important}
+ .in{padding:16px 14px!important}
+ .kop{padding:16px 14px!important}
+ .titel{font-size:19px!important}
+ .rij td{display:block!important;width:100%!important;text-align:left!important;padding:2px 0!important}
+ .rij td.bar{padding:4px 0 2px!important}
+ h2{font-size:17px!important}
+ body,table{font-size:15px!important}
+ .knop{display:block!important;text-align:center!important}
+}
+</style></head><body style="margin:0;background:#f3f1ea"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" class="buiten" style="padding:16px">
+<table role="presentation" width="680" class="wrap" cellpadding="0" cellspacing="0" style="max-width:680px;width:100%;background:#fff;font:15px/1.5 Arial,sans-serif;color:#222">
+<tr><td class="kop" style="background:${G};padding:18px 24px"><span style="color:${GEEL};font:bold 13px Arial;letter-spacing:.08em">BELEIDSCHECKER · WEEKANALYSE</span><br><span class="titel" style="color:#fff;font:bold 22px Georgia,serif">Week ${weeknr(w)}: energie- en klimaatbeleid</span></td></tr>
+<tr><td class="in" style="padding:20px 24px">
 <p style="margin:0 0 12px;color:#555">Wat er deze week gebeurde in de media en in de politiek, voor de regelingen, doelen en onderwerpen die jij volgt.</p>
 ${kern ? `<h2 style="font:bold 18px Georgia,serif;color:${G};margin:8px 0">In het kort</h2>${kern}` : ''}
 ${cijf}${delen.length ? `<h2 style="font:bold 20px Georgia,serif;color:${G};margin:24px 0 0">Wat jij volgt</h2>` : ''}${delen.join('\n')}
 ${dl.length ? `<h2 style="font:bold 20px Georgia,serif;color:${G};margin:32px 0 0">Het nieuws in cijfers</h2>${dl.join('\n')}` : ''}
 ${leeg.length ? `<p style="margin:20px 0 0;color:#666;font-size:13px">Deze week geen nieuws of politiek over: ${leeg.map(esc).join(', ')}.</p>` : ''}
-<p style="margin:28px 0 0;text-align:center"><a href="${SITE}/#/weekanalyse?week=${w}" style="background:${G};color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-bottom:3px solid ${GEEL}">Bekijk de hele weekanalyse</a></p>
+<p style="margin:28px 0 0;text-align:center"><a href="${SITE}/#/weekanalyse?week=${w}" class="knop" style="background:${G};color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-bottom:3px solid ${GEEL}">Bekijk de hele weekanalyse</a></p>
 </td></tr>
-<tr><td style="padding:16px 24px;background:#f3f1ea;color:#666;font-size:12px">Je krijgt deze mail omdat je je hebt ingeschreven op beleidschecker.nl. Beleidschecker is een hobbyproject, gemaakt met hulp van AI: controleer bronnen altijd zelf.<br>
+<tr><td class="in" style="padding:16px 24px;background:#f3f1ea;color:#666;font-size:12px">Je krijgt deze mail omdat je je hebt ingeschreven op beleidschecker.nl. Beleidschecker is een hobbyproject, gemaakt met hulp van AI: controleer bronnen altijd zelf.<br>
 Andere keuzes? Schrijf je opnieuw in op de site. <a href="${uitlink}" style="color:#666">Uitschrijven</a></td></tr>
 </table></td></tr></table></body></html>`;
 }

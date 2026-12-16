@@ -280,35 +280,39 @@ function mailHtml(w, wk, namen, a, uitlink, alle) {
   };
 
   const SPAN = (wk.dashboard || {}).spanningen || [];
-  for (const t of T) { // onderwerpen uit de kiesboom van de site (elk niveau)
+  const jobs = []; // eerst alles scoren, dan grootste eerst opbouwen (ontdubbelen volgt die volgorde)
+  const telM = (gs, it) => wk.nieuws.filter(x => (x.goals || []).some(g => gs.has(g))).length + [...gs].reduce((t, g) => t + (((wk.doelen || {})[g] || {}).media || 0), 0) + it;
+  for (const t of T) jobs.push([telM(new Set(namen.boom[t].doelen), wk.items.filter(x => (x.doelen || []).some(g => namen.boom[t].doelen.includes(g))).length), () => { // onderwerpen uit de kiesboom van de site (elk niveau)
     SECN[namen.boom[t].naam] = secPad(t);
     const b = namen.boom[t], gs = new Set(b.doelen), raak = g => (g || []).some(x => gs.has(x));
     const p = wk.items.filter(x => raak(x.doelen)).slice(0, 8);
     const med = [...wk.nieuws.filter(x => raak(x.goals)), ...b.doelen.flatMap(g => ((wk.doelen || {})[g] || {}).berichten || [])].slice(0, 8);
     MT = { goals: gs, inst: new Set(), tr: WEKEN.map(k => { const x = (alle.weken || {})[k] || {}; return (x.nieuws || []).filter(n => raak(n.goals)).length + b.doelen.reduce((t, g) => t + (((x.doelen || {})[g] || {}).media || 0), 0); }) };
     blok('onderwerp', b.naam, { duiding: (wk.duidingThema || {})[t] }, med, p, SPAN.filter(x => raak(x.goals)).slice(0, 3), (b.doelen[0] && (namen.doelOnderwerp || {})[b.doelen[0]] ? 'onderwerp=' + (namen.doelOnderwerp || {})[b.doelen[0]] : 'onderwerp=' + encodeURIComponent(t.split('/')[0])), 'Alles over ' + b.naam.toLowerCase() + ' op de site');
-  }
-  for (const o of O) {
+  }]);
+  for (const o of O) jobs.push([wk.nieuws.filter(x => (x.onderwerpen || []).includes(o)).length + wk.items.filter(x => (x.onderwerpen || []).includes(o)).length, () => {
     SECN[OND[o]] = o;
     const p = wk.items.filter(x => (x.onderwerpen || []).includes(o)).slice(0, 8), med = wk.nieuws.filter(x => (x.onderwerpen || []).includes(o)).slice(0, 6);
     const sp = SPAN.filter(x => (x.goals || []).some(g => ((namen.doelOnderwerp || {})[g]) === o)).slice(0, 3);
-    if (!p.length && !med.length && niets) { leeg.push(OND[o]); continue; }
+    if (!p.length && !med.length && niets) { leeg.push(OND[o]); return; }
     { const gs = new Set(Object.entries(namen.doelOnderwerp || {}).filter(([, v]) => v === o).map(([g]) => g)); MT = { goals: gs, inst: new Set(), tr: WEKEN.map(k => { const x = (alle.weken || {})[k] || {}; return (x.nieuws || []).filter(n => (n.onderwerpen || []).includes(o)).length; }) }; }
     blok('onderwerp', OND[o], {}, med, p, sp, 'onderwerp=' + o, 'Alles over ' + OND[o].toLowerCase() + ' op de site');
-  }
-  for (const id of D) {
+  }]);
+  for (const id of D) jobs.push([(((wk.doelen || {})[id] || {}).media || wk.nieuws.filter(x => (x.goals || []).includes(id)).length) + wk.items.filter(x => (x.doelen || []).includes(id)).length, () => {
     SECN[(namen.doelen || {})[id] || id] = secDoel(id);
     const m = (wk.doelen || {})[id] || {}, p = wk.items.filter(x => (x.doelen || []).includes(id)).slice(0, 6), n = (namen.doelen || {})[id] || id;
     const nw = wk.nieuws.filter(x => (x.goals || []).includes(id)), med = nw.length ? nw.slice(0, 5) : (m.berichten || []);
     MT = { goals: new Set([id]), inst: new Set(), tr: WEKEN.map(k => { const x = (alle.weken || {})[k] || {}; return ((x.doelen || {})[id] || {}).media || 0; }) };
     blok('onderwerp', n, m, med, p, SPAN.filter(x => (x.goals || []).includes(id)).slice(0, 3), 'doel=' + encodeURIComponent(id), 'Alles over dit doel op de site');
-  }
-  for (const id of R) {
+  }]);
+  for (const id of R) jobs.push([(((wk.regelingen || {})[id] || {}).media || 0) + wk.items.filter(x => (x.regelingen || []).includes(id)).length, () => {
     const m = (wk.regelingen || {})[id] || {}, p = wk.items.filter(x => (x.regelingen || []).includes(id)).slice(0, 6), n = (namen.regelingen || {})[id] || id;
     MT = { goals: new Set(), inst: new Set([id]), tr: WEKEN.map(k => { const x = (alle.weken || {})[k] || {}; return ((x.regelingen || {})[id] || {}).media || 0; }) };
     blok('regeling', n, m, m.berichten || [], p, SPAN.filter(x => (x.inst || []).includes(id)).slice(0, 3), 'regeling=' + encodeURIComponent(id), 'Alles over ' + n + ' op de site');
-  }
-  const volg = [...T.map(t => ['onderwerp', namen.boom[t].naam]), ...O0.map(o => ['onderwerp', OND[o]]), ...D.map(id => ['onderwerp', (namen.doelen || {})[id] || id]), ...R.map(id => ['regeling', (namen.regelingen || {})[id] || id])];
+  }]);
+  jobs.forEach((j, i) => j.push(i)); jobs.sort((x, y) => y[0] - x[0] || x[2] - y[2]).forEach(j => j[1]());
+  const RANG = Object.fromEntries(stat.map((x, i) => [x.naam, i]));
+  const volg = [...T.map(t => ['onderwerp', namen.boom[t].naam]), ...O0.map(o => ['onderwerp', OND[o]]), ...D.map(id => ['onderwerp', (namen.doelen || {})[id] || id]), ...R.map(id => ['regeling', (namen.regelingen || {})[id] || id])].sort((x, y) => (x[0] === 'regeling') - (y[0] === 'regeling') || (RANG[x[1]] ?? 999) - (RANG[y[1]] ?? 999));
   const chips = volg.length ? `<p style="margin:0 0 4px;color:#555;font-size:15px">Jij volgt:</p><p style="margin:0 0 14px;line-height:2.1">${volg.map(([s, n]) => `<a href="#${anker(n)}" style="border:1px solid #cfd8d2;color:${G};border-radius:4px;padding:3px 8px 3px 4px;margin-right:4px;font-size:14px;text-decoration:none;display:inline-block;margin-bottom:6px"><img src="${SITE}/mail/${s === 'onderwerp' && SECN[n] ? 'sec-' + SECN[n] : 'ico-' + (s === 'beleidsdoel' ? 'doel' : s)}.png" width="20" height="20" alt="" style="vertical-align:middle;border:0;margin-right:5px">${esc(n)} &darr;</a>`).join(' ')}</p>`
     : `<p style="margin:0 0 14px;color:#555;font-size:15px">Je volgt nog niets specifieks, dus je krijgt alle onderwerpen. Kies regelingen, doelen of onderwerpen via de knop Mail op de site.</p>`;
 
@@ -377,7 +381,7 @@ function mailHtml(w, wk, namen, a, uitlink, alle) {
     z.push('Een piek valt meestal samen met een Kamerdebat, een kabinetsbesluit of een groot incident: zie de onderwerpen hierboven.');
     return kop('Ontwikkeling over de tijd', 'energieberichten per werkdag') + kolommen(reeks, BLAUW) + wat(z); })();
   const deelKop = (n, t, sub) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:30px 0 4px"><tr><td style="border-top:4px solid ${G};padding-top:10px"><span style="color:${G};font:bold 13px Arial;letter-spacing:.08em">DEEL ${n}</span><br><span style="color:${G};font:bold 22px Georgia,serif">${t}</span><br><span style="color:#666;font-size:15px">${sub}</span></td></tr></table>`;
-  const sub = (t, n, ic) => n ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 0"><tr><td style="padding-right:8px">${ico(ic, 24)}</td><td style="color:${G};font:bold 14px Arial;letter-spacing:.06em">${t.toUpperCase()} (${n})</td></tr></table>` : '';
+  const sub = (t, n, ic) => n ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 0"><tr><td style="padding-right:8px">${ico(ic, 24)}</td><td style="color:${G};font:bold 14px Arial;letter-spacing:.06em">${t.toUpperCase()} (${n})</td><td style="padding-left:8px;color:#777;font-size:13px">${n > 1 ? 'meeste nieuws eerst' : ''}</td></tr></table>` : '';
   // Dashboard: zelfde cijfers als de Weekanalyse, gefilterd op wat de abonnee volgt
   const alles = true; // algemene analyse: altijd alles (persoonlijke delen staan in 'Wat jij volgt')
   const GS = new Set([...D, ...R.flatMap(r => (namen.regelingDoelen || {})[r] || [])]);

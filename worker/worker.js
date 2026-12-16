@@ -218,16 +218,16 @@ function mailHtml(w, wk, namen, a, uitlink) {
     if (!p.length && !med.length && niets) { leeg.push(OND[o]); continue; }
     blok('onderwerp', OND[o], {}, med, p, sp, 'onderwerp=' + o, 'Alles over ' + OND[o].toLowerCase() + ' op de site');
   }
+  for (const id of D) {
+    const m = (wk.doelen || {})[id] || {}, p = wk.items.filter(x => (x.doelen || []).includes(id)).slice(0, 6), n = (namen.doelen || {})[id] || id;
+    const nw = wk.nieuws.filter(x => (x.goals || []).includes(id)), med = nw.length ? nw.slice(0, 5) : (m.berichten || []);
+    blok('onderwerp', n, m, med, p, SPAN.filter(x => (x.goals || []).includes(id)).slice(0, 3), 'doel=' + encodeURIComponent(id), 'Alles over dit doel op de site');
+  }
   for (const id of R) {
     const m = (wk.regelingen || {})[id] || {}, p = wk.items.filter(x => (x.regelingen || []).includes(id)).slice(0, 6), n = (namen.regelingen || {})[id] || id;
     blok('regeling', n, m, m.berichten || [], p, SPAN.filter(x => (x.inst || []).includes(id)).slice(0, 3), 'regeling=' + encodeURIComponent(id), 'Alles over ' + n + ' op de site');
   }
-  for (const id of D) {
-    const m = (wk.doelen || {})[id] || {}, p = wk.items.filter(x => (x.doelen || []).includes(id)).slice(0, 6), n = (namen.doelen || {})[id] || id;
-    const nw = wk.nieuws.filter(x => (x.goals || []).includes(id)), med = nw.length ? nw.slice(0, 5) : (m.berichten || []);
-    blok('beleidsdoel', n, m, med, p, SPAN.filter(x => (x.goals || []).includes(id)).slice(0, 3), 'doel=' + encodeURIComponent(id), 'Alles over dit doel op de site');
-  }
-  const volg = [...T.map(t => ['onderwerp', namen.boom[t].naam]), ...O0.map(o => ['onderwerp', OND[o]]), ...R.map(id => ['regeling', (namen.regelingen || {})[id] || id]), ...D.map(id => ['beleidsdoel', (namen.doelen || {})[id] || id])];
+  const volg = [...T.map(t => ['onderwerp', namen.boom[t].naam]), ...O0.map(o => ['onderwerp', OND[o]]), ...D.map(id => ['onderwerp', (namen.doelen || {})[id] || id]), ...R.map(id => ['regeling', (namen.regelingen || {})[id] || id])];
   const chips = volg.length ? `<p style="margin:0 0 4px;color:#555;font-size:15px">Jij volgt:</p><p style="margin:0 0 14px;line-height:2.1">${volg.map(([s, n]) => `<a href="#${anker(n)}" style="border:1px solid #cfd8d2;color:${G};border-radius:3px;padding:2px 8px;margin-right:4px;font-size:14px;text-decoration:none;display:inline-block;margin-bottom:4px">${esc(n)} &darr;</a>`).join(' ')}</p>`
     : `<p style="margin:0 0 14px;color:#555;font-size:15px">Je volgt nog niets specifieks, dus je krijgt alle onderwerpen. Kies regelingen, doelen of onderwerpen via de knop Mail op de site.</p>`;
   const algemeen = a.ALGEMEEN !== 'nee' || niets;
@@ -292,11 +292,10 @@ function mailHtml(w, wk, namen, a, uitlink) {
 <tr><td class="kop" style="background:${G};padding:12px 24px;border-bottom:4px solid ${GEEL}"><span class="titel" style="color:#fff;font:bold 22px Georgia,serif">Week ${weeknr(w)}</span><span style="color:#d9e8de;font-size:17px"> &nbsp;·&nbsp; energie- en klimaatbeleid in media en politiek</span></td></tr>
 <tr><td class="in" style="padding:20px 24px">
 ${chips}
-${deelKop(1, 'Wat jij volgt', 'Eerst je onderwerpen, dan je regelingen, dan je beleidsdoelen. Elk bericht staat er maar één keer in.')}
+${deelKop(1, 'Wat jij volgt', 'Eerst je onderwerpen, dan je regelingen. Elk bericht staat er maar één keer in.')}
 ${jouwKort}
 ${sub('Jouw onderwerpen', delen.onderwerp.length, 'onderwerp')}${delen.onderwerp.join('\n')}
 ${sub('Jouw regelingen', delen.regeling.length, 'regeling')}${delen.regeling.join('\n')}
-${sub('Jouw beleidsdoelen', delen.beleidsdoel.length, 'doel')}${delen.beleidsdoel.join('\n')}
 ${algemeen ? `${deelKop(2, 'De week in het algemeen', 'Het totaalbeeld van alle media en politiek over energie en klimaat')}
 ${kern ? `<h2 style="font:bold 18px Georgia,serif;color:${G};margin:12px 0 8px">In het kort</h2>${kern}` : ''}
 ${cijf}${dl.join('\n')}` : ''}

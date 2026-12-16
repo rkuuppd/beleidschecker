@@ -196,7 +196,8 @@ function mailHtml(w, wk, namen, a, uitlink) {
     let h = `<a name="${anker(naam)}" id="${anker(naam)}"></a><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0 0;border:1px solid #dfe5e0;border-top:4px solid ${G}"><tr><td style="padding:14px 16px 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td width="44" style="vertical-align:top;padding-right:12px">${ico(soort === 'beleidsdoel' ? 'doel' : soort, 40)}</td><td style="vertical-align:top"><span style="color:#777;font:bold 11px Arial;letter-spacing:.1em">${soort.toUpperCase()}</span><br><span style="color:${G};font:bold 20px Georgia,serif">${esc(naam)}</span><br><span style="font-size:14px;color:#555"><span style="color:${BLAUW}">&#9632;</span> ${nMed} in de media &nbsp; <span style="color:${G}">&#9632;</span> ${nPol} in de politiek${sp1.length ? ` &nbsp; ${sp1.length} ${sp1.length === 1 ? 'spanning' : 'spanningen'}` : ''}</span>${balk}</td></tr></table>`;
     const an = m.duiding ? duidHtml(m.duiding) : autoAnalyse(naam, nMed, m, med1, p1, sp1).map(([k, t, x]) => `<p style="margin:10px 0 2px;font:bold 17px Georgia,serif;color:${G}">${k}</p><p style="margin:0 0 4px;font-size:16px;line-height:1.6">${esc(t)}</p>${x || ''}`).join('');
     if (an) h += sectie(m.duiding ? 'MEDIA-ANALYSE' : 'MEDIA-ANALYSE IN CIJFERS', '#333', `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="background:#f6f8f3;border-left:4px solid ${GEEL};padding:4px 16px 12px">${an}</td></tr></table>`, 'week');
-    stat.push([naam, nMed, nPol]);
+    const eerste = m.duiding ? (String(m.duiding).split('\n').map(x => x.trim()).find(x => x && !x.startsWith('## ')) || '').split(/(?<=[.!?])\s/)[0] : '';
+    stat.push({ naam, soort, nMed, nPol, kern: eerste || (nMed || nPol ? `${nMed} ${nMed === 1 ? 'mediabericht' : 'mediaberichten'}, ${nPol ? nPol + ' politieke ' + (nPol === 1 ? 'stuk' : 'stukken') : 'geen politiek nieuws'}.` : 'geen nieuws of politiek deze week.'), sp: sp0.map(x => x.titel) });
     h += sectie('IN DE MEDIA', BLAUW, med.length ? ul(med, BLAUW, x => esc(x.bron)) : `<p style="margin:0;color:#777;font-size:15px">${med1.length ? 'De berichten hierover staan al hierboven.' : 'Geen mediaberichten deze week.'}</p>`, 'media');
     h += sectie('IN DE POLITIEK', G, p.length ? ul(p, G, x => esc(SOORT[x.soort] || x.soort)) : `<p style="margin:0;color:#777;font-size:15px">${p1.length ? 'De politieke stukken hierover staan al hierboven.' : 'Geen politiek nieuws deze week: geen Kamerbrieven, moties, Kamervragen of besluiten.'}</p>`, 'politiek');
     if (sp.length) h += sectie('SPANNING', '#555', `<p style="margin:0;font-size:16px">${esc(sp[0].titel)}<br><span style="color:#666;font-size:14px">${esc(kort(sp[0].waarom))}</span></p>`);
@@ -231,8 +232,32 @@ function mailHtml(w, wk, namen, a, uitlink) {
   const chips = volg.length ? `<p style="margin:0 0 4px;color:#555;font-size:15px">Jij volgt:</p><p style="margin:0 0 14px;line-height:2.1">${volg.map(([s, n]) => `<a href="#${anker(n)}" style="border:1px solid #cfd8d2;color:${G};border-radius:3px;padding:2px 8px;margin-right:4px;font-size:14px;text-decoration:none;display:inline-block;margin-bottom:4px">${esc(n)} &darr;</a>`).join(' ')}</p>`
     : `<p style="margin:0 0 14px;color:#555;font-size:15px">Je volgt nog niets specifieks, dus je krijgt alle onderwerpen. Kies regelingen, doelen of onderwerpen via de knop Mail op de site.</p>`;
   const algemeen = a.ALGEMEEN !== 'nee' || niets;
-  const jouwKort = (() => { const sm = stat.reduce((t, x) => t + x[1], 0), sp2 = stat.reduce((t, x) => t + x[2], 0), top = [...stat].sort((x, y) => y[1] + y[2] - x[1] - x[2])[0], stil = stat.filter(x => !x[1] && !x[2]).map(x => x[0]);
-    return stat.length ? `<p style="margin:12px 0 0;font-size:16px;line-height:1.55;background:#f6f8f3;border-left:4px solid ${GEEL};padding:10px 14px"><b>Jouw week in het kort.</b> Over wat jij volgt verschenen ${sm} mediaberichten en ${sp2} politieke stukken.${top && (top[1] || top[2]) ? ` De meeste aandacht ging naar ${esc(top[0])} (${top[1]} in de media, ${top[2]} in de politiek).` : ''}${stil.length ? ` Stil bleef het rond ${stil.map(esc).join(', ')}.` : ''}</p>` : ''; })();
+  const jouwKort = (() => { // persoonlijke samenvatting, samengesteld uit de (herbruikbare) analyses per onderwerp en regeling
+    if (!stat.length) return '';
+    const sm = stat.reduce((t, x) => t + x.nMed, 0), sp2 = stat.reduce((t, x) => t + x.nPol, 0), tot = ((wk.dashboard || {}).telling || {}).energie;
+    const actief = stat.filter(x => x.nMed || x.nPol).sort((x, y) => y.nMed + y.nPol - x.nMed - x.nPol), stil = stat.filter(x => !x.nMed && !x.nPol);
+    const lijstN = l => l.map(x => esc(x.naam)).join(', ').replace(/, ([^,]*)$/, ' en $1');
+    const kop2 = t => `<p style="margin:14px 0 2px;font:bold 17px Georgia,serif;color:${G}">${t}</p>`, al = t => `<p style="margin:0 0 6px;font-size:16px;line-height:1.6">${t}</p>`;
+    const kort = `<ul style="padding-left:18px;margin:6px 0 0">${stat.slice(0, 10).map(x => `<li style="margin:0 0 6px;font-size:16px"><b>${esc(x.naam)}:</b> ${esc(x.kern)}</li>`).join('')}</ul>`;
+    const z = [];
+    if (actief.length) {
+      const t1 = actief[0];
+      z.push(kop2('Waar de aandacht naartoe ging') + al(`Opgeteld over wat jij volgt: ${sm} keer in de media en ${sp2} keer in de politiek (een bericht kan bij meer van je keuzes horen). De meeste aandacht ging naar ${esc(t1.naam)} (${t1.nMed} in de media, ${t1.nPol} in de politiek)${actief[1] ? `, gevolgd door ${esc(actief[1].naam)} (${actief[1].nMed} en ${actief[1].nPol})` : ''}.`));
+      const alleenMed = actief.filter(x => x.nMed && !x.nPol), alleenPol = actief.filter(x => !x.nMed && x.nPol), beide = actief.filter(x => x.nMed && x.nPol);
+      const mp = [];
+      if (beide.length) mp.push(`Media en politiek waren allebei bezig met ${lijstN(beide)}.`);
+      if (alleenMed.length) mp.push(`Alleen in de media: ${lijstN(alleenMed)}. Daar reageerde de politiek (nog) niet op.`);
+      if (alleenPol.length) mp.push(`Alleen in de politiek: ${lijstN(alleenPol)}. Dat haalde het nieuws niet.`);
+      if (mp.length) z.push(kop2('Media tegenover politiek') + al(mp.join(' ')));
+    }
+    const spTel = {}; for (const x of stat) for (const t of new Set(x.sp)) (spTel[t] = spTel[t] || []).push(x.naam);
+    const spL = Object.entries(spTel).sort((a, b) => b[1].length - a[1].length).slice(0, 3);
+    if (spL.length) z.push(kop2('Spanningen die jou raken') + al(spL.map(([t, n]) => `${esc(t)}${n.length > 1 ? ` (raakt ${n.length} van jouw keuzes: ${n.map(esc).join(', ')})` : ` (bij ${esc(n[0])})`}.`).join(' ')));
+    if (stil.length) z.push(kop2('Stil gebleven') + al(`Geen nieuws en geen politiek deze week over ${lijstN(stil)}.`));
+    return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0 0"><tr><td style="background:#f6f8f3;border-left:4px solid ${GEEL};padding:12px 18px">
+<p style="margin:0;font:bold 19px Georgia,serif;color:${G}">Jouw week in het kort</p>${kort}
+<p style="margin:16px 0 0;font:bold 19px Georgia,serif;color:${G};border-top:1px solid #dfe5e0;padding-top:12px">Jouw analyse</p>${z.join('')}
+<p style="margin:10px 0 0;font-size:13px;color:#777">Samengesteld uit de analyses per onderwerp en regeling hieronder.</p></td></tr></table>`; })();
   const deelKop = (n, t, sub) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:30px 0 4px"><tr><td style="border-top:4px solid ${G};padding-top:10px"><span style="color:${G};font:bold 13px Arial;letter-spacing:.08em">DEEL ${n}</span><br><span style="color:${G};font:bold 22px Georgia,serif">${t}</span><br><span style="color:#666;font-size:15px">${sub}</span></td></tr></table>`;
   const sub = (t, n, ic) => n ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 0"><tr><td style="padding-right:8px">${ico(ic, 24)}</td><td style="color:${G};font:bold 14px Arial;letter-spacing:.06em">${t.toUpperCase()} (${n})</td></tr></table>` : '';
   // Dashboard: zelfde cijfers als de Weekanalyse, gefilterd op wat de abonnee volgt

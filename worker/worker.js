@@ -51,7 +51,7 @@ export default {
       if (pad === '/mail-instellen') return tekst(await instellen(env));
       if (pad === '/mail-telling') return tekst(await telling(env));
       if (pad === '/mail-bevestiging') return tekst('bevestigingsmail bijgewerkt: ' + await bevestigZetten(env));
-      const voork = { ONDERWERPEN: u.searchParams.get('onderwerpen') || '', DOELEN: u.searchParams.get('doelen') || '', REGELINGEN: u.searchParams.get('regelingen') || '' };
+      const voork = { ONDERWERPEN: u.searchParams.get('onderwerpen') || '', DOELEN: u.searchParams.get('doelen') || '', REGELINGEN: u.searchParams.get('regelingen') || '', THEMAS: u.searchParams.get('themas') || '', ALGEMEEN: u.searchParams.get('algemeen') === 'nee' ? 'nee' : 'ja' };
       return tekst(await weekmail(env, voork, DAGEN.includes(u.searchParams.get('dag')) ? u.searchParams.get('dag') : null));
     }
     if (req.method !== 'POST' || !ORIGINS.includes(o)) return new Response('nee', { status: 403, headers: cors });

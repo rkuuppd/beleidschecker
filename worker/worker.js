@@ -340,7 +340,7 @@ function mailHtml(w, wk, namen, a, uitlink, alle) {
     const p = wk.items.filter(x => raak(x.doelen)).slice(0, 8);
     const med = [...wk.nieuws.filter(x => raak(x.goals)), ...b.doelen.flatMap(g => ((wk.doelen || {})[g] || {}).berichten || [])].slice(0, 8);
     MT = { goals: gs, inst: new Set(), tr: WEKEN.map(k => { const x = (alle.weken || {})[k] || {}; return (x.nieuws || []).filter(n => raak(n.goals)).length + b.doelen.reduce((t, g) => t + (((x.doelen || {})[g] || {}).media || 0), 0); }) };
-    blok('onderwerp', b.naam, { duiding: (wk.duidingThema || {})[t] }, med, p, SPAN.filter(x => raak(x.goals)).slice(0, 3), (b.doelen[0] && (namen.doelOnderwerp || {})[b.doelen[0]] ? 'onderwerp=' + (namen.doelOnderwerp || {})[b.doelen[0]] : 'onderwerp=' + encodeURIComponent(t.split('/')[0])), 'Alles over ' + b.naam.toLowerCase() + ' op de site', b.doelen.find(g => PS[g]));
+    blok('onderwerp', b.naam, { duiding: (wk.duidingThema || {})[t] }, med, p, SPAN.filter(x => raak(x.goals)).slice(0, 3), (b.doelen[0] && (namen.doelOnderwerp || {})[b.doelen[0]] ? 'onderwerp=' + (namen.doelOnderwerp || {})[b.doelen[0]] : 'onderwerp=' + encodeURIComponent(t.split('/')[0])), 'Alles over ' + b.naam.toLowerCase() + ' op de site', b.doelen.length <= 2 ? b.doelen.find(g => PS[g]) : null); // alleen bij een smal onderwerp, anders gaat de link over iets anders dan het nieuws
   }]);
   for (const o of O) jobs.push([wk.nieuws.filter(x => (x.onderwerpen || []).includes(o)).length + wk.items.filter(x => (x.onderwerpen || []).includes(o)).length, () => {
     SECN[OND[o]] = o;
@@ -348,7 +348,7 @@ function mailHtml(w, wk, namen, a, uitlink, alle) {
     const sp = SPAN.filter(x => (x.goals || []).some(g => ((namen.doelOnderwerp || {})[g]) === o)).slice(0, 3);
     if (!p.length && !med.length && niets) { leeg.push(OND[o]); return; }
     { const gs = new Set(Object.entries(namen.doelOnderwerp || {}).filter(([, v]) => v === o).map(([g]) => g)); MT = { goals: gs, inst: new Set(), tr: WEKEN.map(k => { const x = (alle.weken || {})[k] || {}; return (x.nieuws || []).filter(n => (n.onderwerpen || []).includes(o)).length; }) }; }
-    blok('onderwerp', OND[o], {}, med, p, sp, 'onderwerp=' + o, 'Alles over ' + OND[o].toLowerCase() + ' op de site', Object.entries(namen.doelOnderwerp || {}).filter(([g, v]) => v === o && PS[g]).map(([g]) => g)[0]);
+    blok('onderwerp', OND[o], {}, med, p, sp, 'onderwerp=' + o, 'Alles over ' + OND[o].toLowerCase() + ' op de site');
   }]);
   for (const id of D) jobs.push([(((wk.doelen || {})[id] || {}).media || wk.nieuws.filter(x => (x.goals || []).includes(id)).length) + wk.items.filter(x => (x.doelen || []).includes(id)).length, () => {
     SECN[(namen.doelen || {})[id] || id] = secDoel(id);

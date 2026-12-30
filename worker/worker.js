@@ -53,7 +53,7 @@ export default {
       if (pad === '/mail-instellen') return tekst(await instellen(env));
       if (pad === '/mail-telling') return tekst(await telling(env));
       if (pad === '/mail-bevestiging') return tekst('bevestigingsmail bijgewerkt: ' + await bevestigZetten(env));
-      const voork = { ONDERWERPEN: u.searchParams.get('onderwerpen') || '', DOELEN: u.searchParams.get('doelen') || '', REGELINGEN: u.searchParams.get('regelingen') || '', THEMAS: u.searchParams.get('themas') || '', ALGEMEEN: u.searchParams.get('algemeen') === 'nee' ? 'nee' : 'ja' };
+      const voork = { ONDERWERPEN: u.searchParams.get('onderwerpen') || '', DOELEN: u.searchParams.get('doelen') || '', REGELINGEN: u.searchParams.get('regelingen') || '', THEMAS: u.searchParams.get('themas') || '', ALGEMEEN: u.searchParams.get('algemeen') === 'nee' ? 'nee' : 'ja', PLEKKEN: u.searchParams.get('plekken') || '' };
       return tekst(await weekmail(env, voork, DAGEN.includes(u.searchParams.get('dag')) ? u.searchParams.get('dag') : null));
     }
     if (req.method !== 'POST' || !ORIGINS.includes(o)) return new Response('nee', { status: 403, headers: cors });
@@ -70,8 +70,9 @@ async function inschrijven(p, env, cors) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return Response.json({ fout: 'Vul een geldig e-mailadres in.' }, { status: 400, headers: cors });
   const schoon = (a, rx, n) => (Array.isArray(a) ? a : []).map(String).filter(x => rx.test(x)).slice(0, n).join(',');
   const attributes = { ONDERWERPEN: schoon(p.onderwerpen, /^[a-z]{2,15}$/, 7).split(',').filter(x => OND[x]).join(','),
-    DOELEN: schoon(p.doelen, /^[a-z0-9:_-]{2,80}$/, 30), REGELINGEN: schoon(p.regelingen, /^i:[a-z0-9-]{2,80}$/, 40), THEMAS: schoon(p.themas, /^[a-z0-9-]{2,60}(\/[a-z0-9-]{2,60}){0,3}$/, 25), ALGEMEEN: p.algemeen === false || p.algemeen === 'nee' ? 'nee' : 'ja', DAG: DAGEN.includes(p.dag) ? p.dag : 'vr' };
-  for (const v of ['THEMAS', 'ALGEMEEN', 'DAG']) await brevo(env, '/contacts/attributes/normal/' + v, { type: 'text' }); // bestaat het veld al, dan geeft Brevo een fout die we negeren
+    DOELEN: schoon(p.doelen, /^[a-z0-9:_-]{2,80}$/, 30), REGELINGEN: schoon(p.regelingen, /^i:[a-z0-9-]{2,80}$/, 40), THEMAS: schoon(p.themas, /^[a-z0-9-]{2,60}(\/[a-z0-9-]{2,60}){0,3}$/, 25), ALGEMEEN: p.algemeen === false || p.algemeen === 'nee' ? 'nee' : 'ja', DAG: DAGEN.includes(p.dag) ? p.dag : 'vr',
+    PLEKKEN: (Array.isArray(p.plekken) ? p.plekken : []).map(x => [String((x || {}).c || ''), String((x || {}).n || '').replace(/[,|]/g, ' ').trim()]).filter(([c, n]) => /^[0-9]{1,4}$/.test(c) && /^[\p{L} '().-]{2,40}$/u.test(n)).slice(0, 5).map(([c, n]) => c + '|' + n).join(',') };
+  for (const v of ['THEMAS', 'ALGEMEEN', 'DAG', 'PLEKKEN']) await brevo(env, '/contacts/attributes/normal/' + v, { type: 'text' }); // bestaat het veld al, dan geeft Brevo een fout die we negeren
   if (!bevestigBijgewerkt) { try { await bevestigZetten(env); } catch {} }
   const r = await brevo(env, '/contacts/doubleOptinConfirmation', {
     email, attributes, includeListIds: [+env.BREVO_LIST], templateId: +env.BREVO_DOI, redirectionUrl: SITE + '/bevestigd/' });
@@ -135,7 +136,7 @@ async function bevestigZetten(env) { // houdt de Brevo-bevestigingsmail gelijk a
 
 async function instellen(env) {
   const uit = [];
-  for (const a of ['ONDERWERPEN', 'DOELEN', 'REGELINGEN', 'THEMAS', 'ALGEMEEN', 'DAG']) { const r = await brevo(env, `/contacts/attributes/normal/${a}`, { type: 'text' }); uit.push(`veld ${a}: ${r.status}`); }
+  for (const a of ['ONDERWERPEN', 'DOELEN', 'REGELINGEN', 'THEMAS', 'ALGEMEEN', 'DAG', 'PLEKKEN']) { const r = await brevo(env, `/contacts/attributes/normal/${a}`, { type: 'text' }); uit.push(`veld ${a}: ${r.status}`); }
   const f = await (await brevo(env, '/contacts/folders', { name: 'Beleidschecker' })).json();
   const l = await (await brevo(env, '/contacts/lists', { name: 'Weekanalyse', folderId: f.id })).json();
   const html = bevestigHtml(), _oud = `<div style="font:15px/1.5 Arial,sans-serif;max-width:560px"><h2 style="color:${G}">Bevestig je inschrijving</h2><p>Je hebt je op beleidschecker.nl ingeschreven voor de wekelijkse weekanalyse energie- en klimaatbeleid. Klik op de knop om dat te bevestigen. Deed je dit niet? Dan hoef je niets te doen.</p><p><a href="{{ doubleoptin }}" style="background:${G};color:#fff;padding:12px 20px;text-decoration:none;font-weight:bold;border-bottom:3px solid ${GEEL}">Ja, stuur mij de weekanalyse</a></p><p style="color:#666;font-size:12px">We bewaren alleen je e-mailadres en je gekozen onderwerpen, doelen en regelingen, bij Brevo (EU). Uitschrijven kan onderaan elke mail.</p></div>`;
@@ -226,6 +227,10 @@ function isoWeek(dt) {
 function mailHtml(w, wk, namen, a, uitlink, alle) {
   alle = alle || {}; const WERK = alle.werk || {}, WEKEN = Object.keys(alle.weken || {}).sort().filter(k => k <= w).slice(-6);
   let MT = { goals: new Set(), inst: new Set(), tr: [] }; const stil = [];
+  // gevolgde gemeenten van de Landkaart (Brevo-veld PLEKKEN = "code|naam,..."): stroomnetnieuws dat die gemeente noemt + link naar haar dashboard
+  const PL = lijst(a.PLEKKEN).map(x => x.split('|')).filter(([c, n]) => /^[0-9]{1,4}$/.test(c) && n).slice(0, 5);
+  const jouwPlek = PL.length ? `<h2 style="font:bold 18px Georgia,serif;color:${G};border-bottom:3px solid ${GEEL};padding-bottom:4px;margin:28px 0 10px">Jouw plekken op de kaart <span style="font:12px Arial;color:#777">stroomnetnieuws dat de gemeente noemt; een bericht kan ook elders in deze mail staan</span></h2>` + PL.map(([c, n]) => { const pad = '/#/landkaart?m=' + c, hier = (wk.nieuws || []).filter(x => x.kaart && (x.kaart.pad === pad || (x.kaart.gem || []).includes(c))).slice(0, 3);
+    return `<p style="margin:10px 0 4px;font-weight:bold">${esc(n)}</p>` + (hier.length ? `<ul style="padding-left:18px;margin:0 0 6px">${hier.map(x => `<li style="margin:0 0 8px"><a href="${esc(x.url)}" style="color:${BLAUW}">${esc(x.titel)}</a><br><span style="color:#555;font-size:15px">${esc(x.bron || '')}</span></li>`).join('')}</ul>` : `<p style="margin:0 0 6px;color:#888;font-size:15px">Geen stroomnetnieuws over ${esc(n)} gevonden in deze periode. Bij korte of dubbelzinnige namen zoeken we alleen op &ldquo;gemeente ${esc(n)}&rdquo;.</p>`) + `<p style="margin:0 0 8px;font-size:14px"><a href="${esc(SITE + pad)}" style="color:${G};font-weight:bold;text-decoration:none">Net, Kamer en media voor ${esc(n)} op de kaart &rsaquo;</a></p>`; }).join('') : '';
   const li = (t, u, extra, kl = G) => `<li style="margin:0 0 8px">${u ? `<a href="${esc(u)}" style="color:${kl}">${esc(t)}</a>` : esc(t)}${extra ? `<br><span style="color:#555;font-size:15px">${extra}</span>` : ''}</li>`;
   const wkU = (x = '') => `${SITE}/#/weekanalyse?week=${w}${x}`, thU = t => wkU((THEMA_OND[t] || [])[0] ? '&amp;onderwerp=' + THEMA_OND[t][0] : '');
   const aLink = (u, t, st = '') => `<a href="${u}" style="color:inherit;text-decoration:none;${st}">${t}</a>`, meer = (u, t) => `<p style="margin:8px 0 0;font-size:14px"><a href="${u}" style="color:${G};font-weight:bold;text-decoration:none">${t} &rsaquo;</a></p>`;
@@ -499,7 +504,7 @@ function mailHtml(w, wk, namen, a, uitlink, alle) {
 <tr><td class="in" style="padding:20px 24px">
 ${chips}
 ${deelKop(1, 'Wat jij volgt', 'Eerst je onderwerpen, dan je regelingen. Elk bericht staat er maar één keer in.')}
-${jouwTegels}${jouwKort}${jouwOntw}
+${jouwTegels}${jouwKort}${jouwOntw}${jouwPlek}
 ${sub('Jouw onderwerpen', delen.onderwerp.length, 'onderwerp')}${delen.onderwerp.join('\n')}
 ${sub('Jouw regelingen', delen.regeling.length, 'regeling')}${delen.regeling.join('\n')}
 ${stil.length ? `<p style="margin:18px 0 0;padding:10px 14px;background:#f6f8f3;color:#555;font-size:15px"><b>Stil deze week</b> (geen nieuws, politiek of open punten): ${stil.map(([, n]) => esc(n)).join(', ')}.</p>` : ''}
